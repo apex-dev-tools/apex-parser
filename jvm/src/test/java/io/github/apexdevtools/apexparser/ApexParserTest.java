@@ -401,4 +401,16 @@ public class ApexParserTest {
       );
     }
   }
+
+  @Test
+  void testBareCRContinuationWithPlatformValidLFOpening() {
+    String source = "'''\nhello \\\rworld'''";
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
+      source
+    );
+    ApexParser parser = pair.getKey().getParser();
+    assertEquals(source, parser.literal().MultilineStringLiteral().getText());
+    assertEquals(0, pair.getValue().getNumErrors());
+    assertEquals(Token.EOF, parser.getCurrentToken().getType());
+  }
 }

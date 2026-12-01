@@ -366,3 +366,11 @@ test.each(["\n", "\r\n", "\r"])(
     }
   }
 );
+
+test("Multiline bare CR continuation parses with platform-valid LF opening", () => {
+  const source = "'''\nhello \\\rworld'''";
+  const { parser, errorCounter } = createLexerAndParser(source);
+  expect(parser.literal().MultilineStringLiteral().getText()).toBe(source);
+  expect(errorCounter.getNumErrors()).toBe(0);
+  expect(parser.getCurrentToken().type).toBe(-1);
+});

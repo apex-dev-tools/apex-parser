@@ -267,9 +267,21 @@ test.each([
   "'''\nhello \\\nworld", // Missing closing delimiter after a continuation.
   "'''\nhello \\", // Dangling backslash at EOF.
   "'''\nhello \\\n\\q'''", // Continuation must not admit unknown escapes.
-  "'''\nhello \\ \nworld'''", // Must be immediately followed by a newline.
+  "'''\nhello \\ \nworld'''", // Existing gap: Salesforce strips trailing spaces before escaping.
   "'''hello \\\nworld'''", // Opening newline is still required.
   "'''\nhello \\\\\\q'''", // Escaped backslash followed by an invalid escape.
-])("Malformed continuation source reports lexer errors: %j", source => {
+])("Rejected continuation source reports lexer errors: %j", source => {
   expect(lex(source).errors).toBeGreaterThan(0);
+});
+
+test("Multi-line continuation: bare CR body with platform-valid LF opening", () => {
+  const source = "'''\nhello \\\rworld'''";
+  const { tokens, errors } = lex(source + " x");
+  expect(errors).toBe(0);
+  expect(tokens.tokens[0].type).toBe(ApexLexer.MultilineStringLiteral);
+  expect(tokens.tokens[0].text).toBe(source);
+  expect(tokens.tokens[2].text).toBe("x");
+  expect(tokens.tokens[2].line).toBe(2);
+  expect(tokens.tokens[2].column).toBe(17);
+  expect(tokens.tokens[2].start).toBe(source.length + 1);
 });

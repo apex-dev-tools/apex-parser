@@ -338,14 +338,30 @@ public class ApexLexerTest {
       "'''\nhello \\\nworld", // Missing closing delimiter after a continuation.
       "'''\nhello \\", // Dangling backslash at EOF.
       "'''\nhello \\\n\\q'''", // Unknown escape after a continuation.
-      "'''\nhello \\ \nworld'''", // Newline must immediately follow backslash.
+      "'''\nhello \\ \nworld'''", // Existing gap: Salesforce strips trailing spaces before escaping.
       "'''hello \\\nworld'''", // Opening newline is still required.
       "'''\nhello \\\\\\q'''", // Escaped backslash then invalid escape.
     }
   )
-  void testMalformedContinuations(String source) {
+  void testRejectedContinuations(String source) {
     Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(source);
     new CommonTokenStream(lc.getKey()).fill();
     assertTrue(lc.getValue().getNumErrors() > 0);
+  }
+
+  @Test
+  void testBareCRContinuationWithPlatformValidLFOpening() {
+    String source = "'''\nhello \\\rworld'''";
+    Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(source + " x");
+    CommonTokenStream tokens = new CommonTokenStream(lc.getKey());
+    tokens.fill();
+    assertEquals(0, lc.getValue().getNumErrors());
+    assertEquals(ApexLexer.MultilineStringLiteral, tokens.get(0).getType());
+    assertEquals(source, tokens.get(0).getText());
+    Token x = tokens.get(2);
+    assertEquals("x", x.getText());
+    assertEquals(2, x.getLine());
+    assertEquals(17, x.getCharPositionInLine());
+    assertEquals(source.length() + 1, x.getStartIndex());
   }
 }

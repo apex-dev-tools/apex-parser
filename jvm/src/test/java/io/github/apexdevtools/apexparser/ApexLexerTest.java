@@ -261,4 +261,91 @@ public class ApexLexerTest {
     tokens.fill();
     assertTrue(lc.getValue().getNumErrors() > 0);
   }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "\n", "\r\n", "\r" })
+  void testMultilineContinuationsPreserveRawTextAndPositions(String newline) {
+    for (String slashes : new String[] { "\\", "\\\\", "\\\\\\" }) {
+      // Two backslashes escape each other; three leave a continuation backslash.
+      String source =
+        "'''" +
+        newline +
+        "Hello " +
+        slashes +
+        newline +
+        "World" +
+        slashes +
+        newline +
+        "'''";
+      String prefix = newline + "  ";
+      Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(
+        prefix + source + " x" + newline + "  y"
+      );
+      CommonTokenStream tokens = new CommonTokenStream(lc.getKey());
+      tokens.fill();
+      assertEquals(0, lc.getValue().getNumErrors());
+      Token literal = tokens.get(1);
+      assertEquals(ApexLexer.MultilineStringLiteral, literal.getType());
+      assertEquals(source, literal.getText());
+      assertEquals(prefix.length(), literal.getStartIndex());
+      assertEquals(
+        prefix.length() + source.length() - 1,
+        literal.getStopIndex()
+      );
+      boolean bareCR = newline.equals("\r");
+      assertEquals(bareCR ? 1 : 2, literal.getLine());
+      assertEquals(bareCR ? 3 : 2, literal.getCharPositionInLine());
+      Token x = tokens.get(3);
+      assertEquals(ApexLexer.Identifier, x.getType());
+      assertEquals("x", x.getText());
+      assertEquals(prefix.length() + source.length() + 1, x.getStartIndex());
+      assertEquals(x.getStartIndex(), x.getStopIndex());
+      assertEquals(bareCR ? 1 : 5, x.getLine());
+      assertEquals(bareCR ? x.getStartIndex() : 4, x.getCharPositionInLine());
+      Token y = tokens.get(5);
+      assertEquals("y", y.getText());
+      assertEquals(
+        x.getStartIndex() + 1 + newline.length() + 2,
+        y.getStartIndex()
+      );
+      assertEquals(bareCR ? 1 : 6, y.getLine());
+      assertEquals(bareCR ? y.getStartIndex() : 2, y.getCharPositionInLine());
+      assertEquals(Token.EOF, tokens.get(6).getType());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "\n", "\r\n", "\r" })
+  void testOrdinaryStringBackslashNewlineBoundaries(String newline) {
+    Map.Entry<ApexLexer, SyntaxErrorCounter> invalid = createLexer(
+      "'hello \\" + newline + "world'"
+    );
+    new CommonTokenStream(invalid.getKey()).fill();
+    assertTrue(invalid.getValue().getNumErrors() > 0);
+    String source = "'hello \\\\" + newline + "world'";
+    Map.Entry<ApexLexer, SyntaxErrorCounter> valid = createLexer(source);
+    CommonTokenStream tokens = new CommonTokenStream(valid.getKey());
+    tokens.fill();
+    assertEquals(0, valid.getValue().getNumErrors());
+    // Existing ordinary-string physical-newline policy.
+    assertEquals(ApexLexer.StringLiteral, tokens.get(0).getType());
+    assertEquals(source, tokens.get(0).getText());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+    strings = {
+      "'''\nhello \\\nworld", // Missing closing delimiter after a continuation.
+      "'''\nhello \\", // Dangling backslash at EOF.
+      "'''\nhello \\\n\\q'''", // Unknown escape after a continuation.
+      "'''\nhello \\ \nworld'''", // Newline must immediately follow backslash.
+      "'''hello \\\nworld'''", // Opening newline is still required.
+      "'''\nhello \\\\\\q'''", // Escaped backslash then invalid escape.
+    }
+  )
+  void testMalformedContinuations(String source) {
+    Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(source);
+    new CommonTokenStream(lc.getKey()).fill();
+    assertTrue(lc.getValue().getNumErrors() > 0);
+  }
 }

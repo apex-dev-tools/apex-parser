@@ -207,3 +207,69 @@ test("Multi-line string: invalid backslash escape produces a lexer error", () =>
   const { errors } = lex("'''\ninvalid \\q here\n'''");
   expect(errors).toBeGreaterThan(0);
 });
+
+test.each(["\n", "\r\n", "\r"])(
+  "Multi-line continuation preserves raw text and source positions: %j",
+  newline => {
+    for (const count of [1, 2, 3]) {
+      // Two backslashes escape each other; three leave a continuation backslash.
+      const slashes = "\\".repeat(count);
+      const source =
+        "'''" +
+        newline +
+        "Hello " +
+        slashes +
+        newline +
+        "World" +
+        slashes +
+        newline +
+        "'''";
+      const prefix = newline + "  ";
+      const { tokens, errors } = lex(prefix + source + " x" + newline + "  y");
+      expect(errors).toBe(0);
+      const literal = tokens.tokens[1];
+      expect(literal.type).toBe(ApexLexer.MultilineStringLiteral);
+      expect(literal.text).toBe(source);
+      expect(literal.start).toBe(prefix.length);
+      expect(literal.stop).toBe(prefix.length + source.length - 1);
+      expect(literal.line).toBe(newline === "\r" ? 1 : 2);
+      expect(literal.column).toBe(newline === "\r" ? 3 : 2);
+      const x = tokens.tokens[3];
+      expect(x.type).toBe(ApexLexer.Identifier);
+      expect(x.text).toBe("x");
+      expect(x.start).toBe(prefix.length + source.length + 1);
+      expect(x.stop).toBe(x.start);
+      expect(x.line).toBe(newline === "\r" ? 1 : 5);
+      expect(x.column).toBe(newline === "\r" ? x.start : 4);
+      const y = tokens.tokens[5];
+      expect(y.text).toBe("y");
+      expect(y.start).toBe(x.start + 1 + newline.length + 2);
+      expect(y.line).toBe(newline === "\r" ? 1 : 6);
+      expect(y.column).toBe(newline === "\r" ? y.start : 2);
+      expect(tokens.tokens[6].type).toBe(ApexLexer.EOF);
+    }
+  }
+);
+
+test.each(["\n", "\r\n", "\r"])(
+  "Ordinary strings retain backslash boundaries before %j",
+  newline => {
+    expect(lex("'hello \\" + newline + "world'").errors).toBeGreaterThan(0);
+    const source = "'hello \\\\" + newline + "world'";
+    const { tokens, errors } = lex(source);
+    expect(errors).toBe(0); // Existing ordinary-string physical-newline policy.
+    expect(tokens.tokens[0].type).toBe(ApexLexer.StringLiteral);
+    expect(tokens.tokens[0].text).toBe(source);
+  }
+);
+
+test.each([
+  "'''\nhello \\\nworld", // Missing closing delimiter after a continuation.
+  "'''\nhello \\", // Dangling backslash at EOF.
+  "'''\nhello \\\n\\q'''", // Continuation must not admit unknown escapes.
+  "'''\nhello \\ \nworld'''", // Must be immediately followed by a newline.
+  "'''hello \\\nworld'''", // Opening newline is still required.
+  "'''\nhello \\\\\\q'''", // Escaped backslash followed by an invalid escape.
+])("Malformed continuation source reports lexer errors: %j", source => {
+  expect(lex(source).errors).toBeGreaterThan(0);
+});

@@ -27,7 +27,7 @@ import {
   ApexSyntaxError,
   ThrowingErrorListener,
 } from "../src/ApexErrorListener.js";
-import { createParser } from "./SyntaxErrorCounter.js";
+import { createParser, createLexerAndParser } from "./SyntaxErrorCounter.js";
 
 test("Boolean Literal", () => {
   const [parser, errorCounter] = createParser("true");
@@ -337,3 +337,32 @@ test("Multiline String Literal in concatenation", () => {
   expect(context).toBeInstanceOf(CompilationUnitContext);
   expect(errorCounter.getNumErrors()).toEqual(0);
 });
+
+test.each(["\n", "\r\n", "\r"])(
+  "Multiline continuations parse as raw literals and in classes: %j",
+  newline => {
+    for (const body of [
+      "hello \\" + newline + "world",
+      "hello \\" + newline + "world\\" + newline,
+    ]) {
+      const literal = "'''" + newline + body + "'''";
+      const { parser, errorCounter } = createLexerAndParser(literal);
+      const context = parser.literal();
+      expect(errorCounter.getNumErrors()).toBe(0);
+      expect(context.MultilineStringLiteral().getText()).toBe(literal);
+      expect(parser.getCurrentToken().type).toBe(-1);
+      const unit = createLexerAndParser(
+        "public class ContinuedMultiline {" +
+          newline +
+          "    String text = " +
+          literal +
+          ";" +
+          newline +
+          "}"
+      );
+      unit.parser.compilationUnit();
+      expect(unit.errorCounter.getNumErrors()).toBe(0);
+      expect(unit.parser.getCurrentToken().type).toBe(-1);
+    }
+  }
+);

@@ -337,10 +337,18 @@ BooleanLiteral
 // CRLF acceptance via [\r\n] is deliberate and covered by tests; bare CR is also accepted.
 // Declared before StringLiteral so longest-match prefers '''...''' over the
 // degenerate ''+'...'+'' fallback when a newline follows the opening.
-// Backslashes must form a valid EscapeSequence (matching StringLiteral
-// semantics — '\q' is rejected in both single- and triple-quoted forms).
+// Backslashes must form a regular escape or a multiline-only line continuation.
+// Tokens retain all source characters; runtime string decoding is not performed.
 MultilineStringLiteral
-    :   '\'\'\'' [\r\n] ( EscapeSequence | '\'' | ~['\\] )*? '\'\'\''
+    :   '\'\'\'' [\r\n] ( MultilineStringEscapeSequence | '\'' | ~['\\] )*? '\'\'\''
+    ;
+
+// Match the existing multiline newline policy, including bare CR. ANTLR
+// continues to advance line numbers on LF only; no newline normalization.
+fragment
+MultilineStringEscapeSequence
+    :   EscapeSequence
+    |   '\\' ('\r\n' | [\r\n])
     ;
 
 StringLiteral

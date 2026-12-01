@@ -110,6 +110,21 @@ LexerAndParser pair = ApexParserFactory.createLexerAndParser(
 pair.getParser().compilationUnit();
 ```
 
+### Multiline string source text
+
+Triple-quoted multiline literals accept backslash followed immediately by LF,
+CRLF, or bare CR, including repeated line continuations. Bare CR follows the
+existing multiline literal newline policy; this is not a claim of independently
+verified Salesforce bare-CR behavior. Salesforce documents the continuation syntax
+in [Multiline String Usage](https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/langcon-apex-primitives.html).
+
+Token and parse-tree text retain the delimiters, backslashes, and physical line
+endings exactly as written. The parser does not decode runtime string values or
+suppress newlines. Source positions follow the existing ANTLR behavior: LF advances
+the line number (including within CRLF), while bare CR only advances the column.
+Continuations are specific to multiline literals; ordinary string escapes are
+unchanged.
+
 ### SOSL FIND quoting
 
 SOSL FIND uses ' as a quoting character when embedded in Apex, in the API braces are used:

@@ -13,11 +13,14 @@
  */
 package io.github.apexdevtools.apexparser;
 
+import static io.github.apexdevtools.apexparser.SyntaxErrorCounter.createLexerAndParser;
 import static io.github.apexdevtools.apexparser.SyntaxErrorCounter.createParser;
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.github.apexdevtools.apexparser.ApexParserFactory.LexerAndParser;
 import java.util.List;
 import java.util.Map;
+import org.antlr.v4.runtime.Token;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -363,5 +366,39 @@ public class ApexParserTest {
       .compilationUnit();
     assertNotNull(context);
     assertEquals(0, parserAndCounter.getValue().getNumErrors());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "\n", "\r\n", "\r" })
+  void testMultilineContinuationsInLiteralAndClass(String newline) {
+    for (String body : new String[] {
+      "hello \\" + newline + "world",
+      "hello \\" + newline + "world\\" + newline,
+    }) {
+      String literal = "'''" + newline + body + "'''";
+      Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
+        literal
+      );
+      ApexParser parser = pair.getKey().getParser();
+      ApexParser.LiteralContext context = parser.literal();
+      assertEquals(0, pair.getValue().getNumErrors());
+      assertEquals(literal, context.MultilineStringLiteral().getText());
+      assertEquals(Token.EOF, parser.getCurrentToken().getType());
+      Map.Entry<LexerAndParser, SyntaxErrorCounter> unit = createLexerAndParser(
+        "public class ContinuedMultiline {" +
+          newline +
+          "    String text = " +
+          literal +
+          ";" +
+          newline +
+          "}"
+      );
+      unit.getKey().getParser().compilationUnit();
+      assertEquals(0, unit.getValue().getNumErrors());
+      assertEquals(
+        Token.EOF,
+        unit.getKey().getParser().getCurrentToken().getType()
+      );
+    }
   }
 }

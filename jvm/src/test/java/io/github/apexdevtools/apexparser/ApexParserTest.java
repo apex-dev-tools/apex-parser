@@ -331,7 +331,8 @@ public class ApexParserTest {
   @ParameterizedTest
   @ValueSource(strings = { "\n", "\r\n", "\r" })
   void testMultilineStringLineEndingsPreserveRawText(String newline) {
-    String body = newline + "Hello" + newline + "  World\\n" + newline;
+    String opening = newline.equals("\r") ? "\n" : newline;
+    String body = opening + "Hello" + newline + "  World\\n" + newline;
     String source = "'''" + body + "'''";
     Map.Entry<ApexParser, SyntaxErrorCounter> parserAndCounter = createParser(
       source
@@ -371,34 +372,43 @@ public class ApexParserTest {
   @ParameterizedTest
   @ValueSource(strings = { "\n", "\r\n", "\r" })
   void testMultilineContinuationsInLiteralAndClass(String newline) {
-    for (String body : new String[] {
-      "hello \\" + newline + "world",
-      "hello \\" + newline + "world\\" + newline,
-    }) {
-      String literal = "'''" + newline + body + "'''";
-      Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
-        literal
-      );
-      ApexParser parser = pair.getKey().getParser();
-      ApexParser.LiteralContext context = parser.literal();
-      assertEquals(0, pair.getValue().getNumErrors());
-      assertEquals(literal, context.MultilineStringLiteral().getText());
-      assertEquals(Token.EOF, parser.getCurrentToken().getType());
-      Map.Entry<LexerAndParser, SyntaxErrorCounter> unit = createLexerAndParser(
-        "public class ContinuedMultiline {" +
-          newline +
-          "    String text = " +
-          literal +
-          ";" +
-          newline +
-          "}"
-      );
-      unit.getKey().getParser().compilationUnit();
-      assertEquals(0, unit.getValue().getNumErrors());
-      assertEquals(
-        Token.EOF,
-        unit.getKey().getParser().getCurrentToken().getType()
-      );
+    for (String whitespace : new String[] { "", " ", "\t", " \t " }) {
+      for (String slashes : new String[] { "\\", "\\\\", "\\\\\\" }) {
+        for (boolean repeated : new boolean[] { false, true }) {
+          String body =
+            "hello " +
+            slashes +
+            whitespace +
+            newline +
+            "world" +
+            (repeated ? slashes + whitespace + newline : "");
+          String opening = newline.equals("\r") ? "\n" : newline;
+          String literal = "'''" + opening + body + "'''";
+          Map.Entry<LexerAndParser, SyntaxErrorCounter> pair =
+            createLexerAndParser(literal);
+          ApexParser parser = pair.getKey().getParser();
+          ApexParser.LiteralContext context = parser.literal();
+          assertEquals(0, pair.getValue().getNumErrors());
+          assertEquals(literal, context.MultilineStringLiteral().getText());
+          assertEquals(Token.EOF, parser.getCurrentToken().getType());
+          Map.Entry<LexerAndParser, SyntaxErrorCounter> unit =
+            createLexerAndParser(
+              "public class ContinuedMultiline {" +
+                newline +
+                "    String text = " +
+                literal +
+                ";" +
+                newline +
+                "}"
+            );
+          unit.getKey().getParser().compilationUnit();
+          assertEquals(0, unit.getValue().getNumErrors());
+          assertEquals(
+            Token.EOF,
+            unit.getKey().getParser().getCurrentToken().getType()
+          );
+        }
+      }
     }
   }
 
@@ -412,5 +422,15 @@ public class ApexParserTest {
     assertEquals(source, parser.literal().MultilineStringLiteral().getText());
     assertEquals(0, pair.getValue().getNumErrors());
     assertEquals(Token.EOF, parser.getCurrentToken().getType());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "\r", "\r ", " \n" })
+  void testParserRejectsOpeningWithoutImmediateLFOrCRLF(String opening) {
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
+      "class C { String s = '''" + opening + "hello'''; }"
+    );
+    pair.getKey().getParser().compilationUnit();
+    assertTrue(pair.getValue().getNumErrors() > 0);
   }
 }

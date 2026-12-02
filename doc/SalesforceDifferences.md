@@ -57,21 +57,3 @@ Practical consequences:
 
 This behaviour was verified on API 68.0 (Winter '27). Related issues: #146, and
 apex-dev-tools/apex-ls#326 for the consumer-side diagnostic.
-
-## Multiline String Bare CR Opening
-
-The grammar accepts bare CR immediately after the opening triple quotes, as well
-as LF and CRLF. This preserves the existing multiline newline policy rather than
-narrowing previously accepted input as part of the continuation fix for #175.
-
-Live anonymous Apex probes against the pre-release org at API 68.0 (Winter '27)
-reject a bare-CR opening, expecting LF. With an LF opening, the platform accepts
-bare CR within the body, including backslash-CR continuations. The probes used
-Tooling REST with percent-encoded source; outbound source bytes were checked so
-CRLF and bare CR were not converted to LF by the client transport.
-
-A bare-CR opening can therefore parse here while failing platform compilation.
-Consumers needing exact platform validation must check the opening newline.
-The parser retains raw text and ANTLR source positions: LF increments the line,
-while bare CR increments only the column. It does not apply Salesforce runtime
-newline normalization or continuation suppression.

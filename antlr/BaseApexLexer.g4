@@ -334,21 +334,22 @@ BooleanLiteral
 // Multi-line strings (Salesforce Summer '26).
 // Body must start on a new line after the opening '''. The first newline is
 // part of the token but conventionally stripped at runtime by the platform.
-// CRLF acceptance via [\r\n] is deliberate and covered by tests; bare CR is also accepted.
+// The opening newline must be LF or CRLF. Bare CR remains valid in the body.
 // Declared before StringLiteral so longest-match prefers '''...''' over the
 // degenerate ''+'...'+'' fallback when a newline follows the opening.
 // Backslashes must form a regular escape or a multiline-only line continuation.
 // Tokens retain all source characters; runtime string decoding is not performed.
 MultilineStringLiteral
-    :   '\'\'\'' [\r\n] ( MultilineStringEscapeSequence | '\'' | ~['\\] )*? '\'\'\''
+    :   '\'\'\'' ('\r\n' | '\n') ( MultilineStringEscapeSequence | '\'' | ~['\\] )*? '\'\'\''
     ;
 
-// Match the existing multiline newline policy, including bare CR. ANTLR
-// continues to advance line numbers on LF only; no newline normalization.
+// Salesforce strips trailing spaces/tabs before processing line continuations.
+// Recognize them without altering token text. Body line endings include bare CR;
+// ANTLR continues to advance line numbers on LF only, with no normalization.
 fragment
 MultilineStringEscapeSequence
     :   EscapeSequence
-    |   '\\' ('\r\n' | [\r\n])
+    |   '\\' [ \t]* ('\r\n' | [\r\n])
     ;
 
 StringLiteral

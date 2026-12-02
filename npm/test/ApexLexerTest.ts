@@ -104,7 +104,8 @@ test.each([
   ["CRLF", "\r\n"],
   ["bare CR", "\r"],
 ])("Multi-line string: %s preserves raw token and body", (_name, newline) => {
-  const body = newline + "Hello" + newline + "  World\\n" + newline;
+  const opening = newline === "\r" ? "\n" : newline;
+  const body = opening + "Hello" + newline + "  World\\n" + newline;
   const source = "'''" + body + "'''";
   const { tokens, errors } = lex(source);
   expect(errors).toEqual(0);
@@ -211,42 +212,52 @@ test("Multi-line string: invalid backslash escape produces a lexer error", () =>
 test.each(["\n", "\r\n", "\r"])(
   "Multi-line continuation preserves raw text and source positions: %j",
   newline => {
-    for (const count of [1, 2, 3]) {
-      // Two backslashes escape each other; three leave a continuation backslash.
-      const slashes = "\\".repeat(count);
-      const source =
-        "'''" +
-        newline +
-        "Hello " +
-        slashes +
-        newline +
-        "World" +
-        slashes +
-        newline +
-        "'''";
-      const prefix = newline + "  ";
-      const { tokens, errors } = lex(prefix + source + " x" + newline + "  y");
-      expect(errors).toBe(0);
-      const literal = tokens.tokens[1];
-      expect(literal.type).toBe(ApexLexer.MultilineStringLiteral);
-      expect(literal.text).toBe(source);
-      expect(literal.start).toBe(prefix.length);
-      expect(literal.stop).toBe(prefix.length + source.length - 1);
-      expect(literal.line).toBe(newline === "\r" ? 1 : 2);
-      expect(literal.column).toBe(newline === "\r" ? 3 : 2);
-      const x = tokens.tokens[3];
-      expect(x.type).toBe(ApexLexer.Identifier);
-      expect(x.text).toBe("x");
-      expect(x.start).toBe(prefix.length + source.length + 1);
-      expect(x.stop).toBe(x.start);
-      expect(x.line).toBe(newline === "\r" ? 1 : 5);
-      expect(x.column).toBe(newline === "\r" ? x.start : 4);
-      const y = tokens.tokens[5];
-      expect(y.text).toBe("y");
-      expect(y.start).toBe(x.start + 1 + newline.length + 2);
-      expect(y.line).toBe(newline === "\r" ? 1 : 6);
-      expect(y.column).toBe(newline === "\r" ? y.start : 2);
-      expect(tokens.tokens[6].type).toBe(ApexLexer.EOF);
+    for (const whitespace of ["", " ", "\t", " \t "]) {
+      for (const count of [1, 2, 3]) {
+        // Two backslashes escape each other; three leave a continuation backslash.
+        const slashes = "\\".repeat(count);
+        const opening = newline === "\r" ? "\n" : newline;
+        const source =
+          "'''" +
+          opening +
+          "Hello " +
+          slashes +
+          whitespace +
+          newline +
+          "World" +
+          slashes +
+          whitespace +
+          newline +
+          "'''";
+        const prefix = "\n  ";
+        const { tokens, errors } = lex(
+          prefix + source + " x" + newline + "  y"
+        );
+        expect(errors).toBe(0);
+        const literal = tokens.tokens[1];
+        expect(literal.type).toBe(ApexLexer.MultilineStringLiteral);
+        expect(literal.text).toBe(source);
+        expect(literal.start).toBe(prefix.length);
+        expect(literal.stop).toBe(prefix.length + source.length - 1);
+        expect(literal.line).toBe(2);
+        expect(literal.column).toBe(2);
+        const x = tokens.tokens[3];
+        expect(x.type).toBe(ApexLexer.Identifier);
+        expect(x.text).toBe("x");
+        expect(x.start).toBe(prefix.length + source.length + 1);
+        expect(x.stop).toBe(x.start);
+        expect(x.line).toBe(newline === "\r" ? 3 : 5);
+        const xColumn =
+          newline === "\r" ? 17 + 2 * count + 2 * whitespace.length : 4;
+        expect(x.column).toBe(xColumn);
+        const y = tokens.tokens[5];
+        expect(y.text).toBe("y");
+        expect(y.start).toBe(x.start + 1 + newline.length + 2);
+        expect(y.stop).toBe(y.start);
+        expect(y.line).toBe(newline === "\r" ? 3 : 6);
+        expect(y.column).toBe(newline === "\r" ? xColumn + 4 : 2);
+        expect(tokens.tokens[6].type).toBe(ApexLexer.EOF);
+      }
     }
   }
 );
@@ -267,7 +278,6 @@ test.each([
   "'''\nhello \\\nworld", // Missing closing delimiter after a continuation.
   "'''\nhello \\", // Dangling backslash at EOF.
   "'''\nhello \\\n\\q'''", // Continuation must not admit unknown escapes.
-  "'''\nhello \\ \nworld'''", // Existing gap: Salesforce strips trailing spaces before escaping.
   "'''hello \\\nworld'''", // Opening newline is still required.
   "'''\nhello \\\\\\q'''", // Escaped backslash followed by an invalid escape.
 ])("Rejected continuation source reports lexer errors: %j", source => {
@@ -285,3 +295,36 @@ test("Multi-line continuation: bare CR body with platform-valid LF opening", () 
   expect(tokens.tokens[2].column).toBe(17);
   expect(tokens.tokens[2].start).toBe(source.length + 1);
 });
+
+test.each(["\r", "\r ", " \n"])(
+  "Multiline opening requires immediate LF or CRLF: %j",
+  opening => {
+    const { tokens } = lex("'''" + opening + "hello'''");
+    expect(
+      tokens.tokens.every(
+        token => token.type !== ApexLexer.MultilineStringLiteral
+      )
+    ).toBe(true);
+    // Retain legacy StringLiteral fallback; the parser rejects these token sequences.
+    expect(tokens.tokens[0].type).toBe(ApexLexer.StringLiteral);
+    expect(tokens.tokens[0].text).toBe("''");
+  }
+);
+
+test.each(["'''\nhello \\ \tx\nworld'''", "'''\nhello \\\u00a0\nworld'''"])(
+  "Multiline continuation rejects nontrailing whitespace and NBSP: %j",
+  source => {
+    expect(lex(source).errors).toBeGreaterThan(0);
+  }
+);
+
+test.each(["\n", "\r\n", "\r"])(
+  "Ordinary strings reject spaced continuation before %j",
+  newline => {
+    for (const whitespace of [" ", "\t", " \t "]) {
+      expect(
+        lex("'hello \\" + whitespace + newline + "world'").errors
+      ).toBeGreaterThan(0);
+    }
+  }
+);

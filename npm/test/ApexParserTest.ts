@@ -305,7 +305,8 @@ test.each([
   ["CRLF", "\r\n"],
   ["bare CR", "\r"],
 ])("Multiline String Literal: %s preserves raw text", (_name, newline) => {
-  const body = newline + "Hello" + newline + "  World\\n" + newline;
+  const opening = newline === "\r" ? "\n" : newline;
+  const body = opening + "Hello" + newline + "  World\\n" + newline;
   const source = "'''" + body + "'''";
   const [parser, errorCounter] = createParser(source);
   const context = parser.literal();
@@ -341,28 +342,38 @@ test("Multiline String Literal in concatenation", () => {
 test.each(["\n", "\r\n", "\r"])(
   "Multiline continuations parse as raw literals and in classes: %j",
   newline => {
-    for (const body of [
-      "hello \\" + newline + "world",
-      "hello \\" + newline + "world\\" + newline,
-    ]) {
-      const literal = "'''" + newline + body + "'''";
-      const { parser, errorCounter } = createLexerAndParser(literal);
-      const context = parser.literal();
-      expect(errorCounter.getNumErrors()).toBe(0);
-      expect(context.MultilineStringLiteral().getText()).toBe(literal);
-      expect(parser.getCurrentToken().type).toBe(-1);
-      const unit = createLexerAndParser(
-        "public class ContinuedMultiline {" +
-          newline +
-          "    String text = " +
-          literal +
-          ";" +
-          newline +
-          "}"
-      );
-      unit.parser.compilationUnit();
-      expect(unit.errorCounter.getNumErrors()).toBe(0);
-      expect(unit.parser.getCurrentToken().type).toBe(-1);
+    for (const whitespace of ["", " ", "\t", " \t "]) {
+      for (const count of [1, 2, 3]) {
+        for (const repeated of [false, true]) {
+          const slashes = "\\".repeat(count);
+          const body =
+            "hello " +
+            slashes +
+            whitespace +
+            newline +
+            "world" +
+            (repeated ? slashes + whitespace + newline : "");
+          const opening = newline === "\r" ? "\n" : newline;
+          const literal = "'''" + opening + body + "'''";
+          const { parser, errorCounter } = createLexerAndParser(literal);
+          const context = parser.literal();
+          expect(errorCounter.getNumErrors()).toBe(0);
+          expect(context.MultilineStringLiteral().getText()).toBe(literal);
+          expect(parser.getCurrentToken().type).toBe(-1);
+          const unit = createLexerAndParser(
+            "public class ContinuedMultiline {" +
+              newline +
+              "    String text = " +
+              literal +
+              ";" +
+              newline +
+              "}"
+          );
+          unit.parser.compilationUnit();
+          expect(unit.errorCounter.getNumErrors()).toBe(0);
+          expect(unit.parser.getCurrentToken().type).toBe(-1);
+        }
+      }
     }
   }
 );
@@ -374,3 +385,14 @@ test("Multiline bare CR continuation parses with platform-valid LF opening", () 
   expect(errorCounter.getNumErrors()).toBe(0);
   expect(parser.getCurrentToken().type).toBe(-1);
 });
+
+test.each(["\r", "\r ", " \n"])(
+  "Parser rejects multiline opening without immediate LF/CRLF: %j",
+  opening => {
+    const { parser, errorCounter } = createLexerAndParser(
+      "class C { String s = '''" + opening + "hello'''; }"
+    );
+    parser.compilationUnit();
+    expect(errorCounter.getNumErrors()).toBeGreaterThan(0);
+  }
+);

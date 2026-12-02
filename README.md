@@ -112,23 +112,19 @@ pair.getParser().compilationUnit();
 
 ### Multiline string source text
 
-Triple-quoted multiline literals accept backslash followed immediately by LF,
-CRLF, or bare CR, including repeated line continuations. Bare CR follows the
-existing multiline literal newline policy. API 68.0 live probes accept bare CR
-in the body and in continuations with an LF opening newline. The parser also
-retains its existing permissive bare-CR opening; see
-[Differences From Salesforce Behaviour](doc/SalesforceDifferences.md#multiline-string-bare-cr-opening).
-Salesforce documents the continuation syntax
-in [Multiline String Usage](https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/langcon-apex-primitives.html).
+Triple-quoted multiline literals require LF or CRLF immediately after the opening
+quotes. Within the body, a backslash followed by optional spaces/tabs and then LF,
+CRLF, or bare CR is accepted as a line continuation, including repeated
+continuations. This follows live API 68.0 probes and Salesforce's
+[Multiline String Usage documentation](https://developer.salesforce.com/docs/platform/apex-dev/references/apex-dev/langcon-apex-primitives.html).
 
 Token and parse-tree text retain the delimiters, backslashes, and physical line
 endings exactly as written. The parser does not decode runtime string values or
 suppress newlines. Source positions follow the existing ANTLR behavior: LF advances
 the line number (including within CRLF), while bare CR only advances the column.
 Continuations are specific to multiline literals; ordinary string escapes are
-unchanged. Salesforce strips trailing whitespace before processing escapes;
-backslash followed by spaces and then a newline remains an existing unsupported
-case in this parser.
+unchanged. Bare CR remains accepted in the body, but a bare-CR opening is rejected
+to match Salesforce; this narrows the previously accepted opening syntax.
 
 ### SOSL FIND quoting
 

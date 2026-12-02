@@ -6,9 +6,10 @@
   backslash and LF, CRLF, or bare CR ([#175](https://github.com/apex-dev-tools/apex-parser/issues/175)).
   Raw token/parse-tree text and existing source positions are preserved; runtime
   string decoding and newline suppression are not performed.
-- Require LF or CRLF immediately after opening triple quotes, matching Salesforce.
+- **(SOURCE BREAKING)** Require LF or CRLF immediately after opening triple quotes, matching Salesforce.
   Bare-CR openings previously accepted by the parser are now rejected. Bare CR
-  within multiline bodies and continuations remains supported.
+  within multiline bodies and continuations remains supported. This acceptance
+  narrowing requires a minor release rather than a patch release.
 
 ## 5.3.0 - 2026-10-16
 

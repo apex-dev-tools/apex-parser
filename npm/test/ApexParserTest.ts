@@ -27,7 +27,7 @@ import {
   ApexSyntaxError,
   ThrowingErrorListener,
 } from "../src/ApexErrorListener.js";
-import { createParser } from "./SyntaxErrorCounter.js";
+import { createParser, createLexerAndParser } from "./SyntaxErrorCounter.js";
 
 test("Boolean Literal", () => {
   const [parser, errorCounter] = createParser("true");
@@ -305,7 +305,8 @@ test.each([
   ["CRLF", "\r\n"],
   ["bare CR", "\r"],
 ])("Multiline String Literal: %s preserves raw text", (_name, newline) => {
-  const body = newline + "Hello" + newline + "  World\\n" + newline;
+  const opening = newline === "\r" ? "\n" : newline;
+  const body = opening + "Hello" + newline + "  World\\n" + newline;
   const source = "'''" + body + "'''";
   const [parser, errorCounter] = createParser(source);
   const context = parser.literal();
@@ -337,3 +338,114 @@ test("Multiline String Literal in concatenation", () => {
   expect(context).toBeInstanceOf(CompilationUnitContext);
   expect(errorCounter.getNumErrors()).toEqual(0);
 });
+
+test.each(["\n", "\r\n", "\r"])(
+  "Multiline continuations parse as raw literals and in classes: %j",
+  newline => {
+    for (const whitespace of ["", " ", "\t", " \t "]) {
+      for (const count of [1, 2, 3]) {
+        for (const repeated of [false, true]) {
+          const slashes = "\\".repeat(count);
+          const body =
+            "hello " +
+            slashes +
+            whitespace +
+            newline +
+            "world" +
+            (repeated ? slashes + whitespace + newline : "");
+          const opening = newline === "\r" ? "\n" : newline;
+          const literal = "'''" + opening + body + "'''";
+          const { parser, errorCounter } = createLexerAndParser(literal);
+          const context = parser.literal();
+          expect(errorCounter.getNumErrors()).toBe(0);
+          expect(context.MultilineStringLiteral().getText()).toBe(literal);
+          expect(parser.getCurrentToken().type).toBe(-1);
+          const unit = createLexerAndParser(
+            "public class ContinuedMultiline {" +
+              newline +
+              "    String text = " +
+              literal +
+              ";" +
+              newline +
+              "}"
+          );
+          unit.parser.compilationUnit();
+          expect(unit.errorCounter.getNumErrors()).toBe(0);
+          expect(unit.parser.getCurrentToken().type).toBe(-1);
+        }
+      }
+    }
+  }
+);
+
+test("Multiline bare CR continuation parses with platform-valid LF opening", () => {
+  const source = "'''\nhello \\\rworld'''";
+  const { parser, errorCounter } = createLexerAndParser(source);
+  expect(parser.literal().MultilineStringLiteral().getText()).toBe(source);
+  expect(errorCounter.getNumErrors()).toBe(0);
+  expect(parser.getCurrentToken().type).toBe(-1);
+});
+
+test.each([
+  "\r",
+  "\r ",
+  " \n",
+  "\t\n",
+  " \r\n",
+  "\t\r\n",
+  " \t \n",
+  " \t \r\n",
+])(
+  "Parser rejects multiline opening without immediate LF/CRLF: %j",
+  opening => {
+    const { parser, errorCounter } = createLexerAndParser(
+      "class C { String s = '''" + opening + "hello'''; }"
+    );
+    parser.compilationUnit();
+    expect(errorCounter.getNumErrors()).toBeGreaterThan(0);
+  }
+);
+
+test.each(["s", "S"])(
+  "Space escape %s parses in both literal forms",
+  escape => {
+    for (const source of [
+      "'hello\\" + escape + "world'",
+      "'''\nhello\\" + escape + "\nworld'''",
+      "'''\r\nhello\\" + escape + "\r\nworld'''",
+    ]) {
+      const { parser, errorCounter } = createLexerAndParser(source);
+      expect(parser.literal().getText()).toBe(source);
+      expect(errorCounter.getNumErrors()).toBe(0);
+      expect(parser.getCurrentToken().type).toBe(-1);
+      const unit = createLexerAndParser(
+        "class C { String s = " + source + "; }"
+      );
+      unit.parser.compilationUnit();
+      expect(unit.errorCounter.getNumErrors()).toBe(0);
+    }
+  }
+);
+
+test.each(["\f", "\u000b", "\u0085", "\u2028", "\u2029"])(
+  "Additional multiline separator %j parses raw",
+  separator => {
+    for (const whitespace of ["", " \t"]) {
+      for (const following of ["", "\n", "\r\n"]) {
+        const source =
+          "'''\nhello \\" + whitespace + separator + following + "world'''";
+        const { parser, errorCounter } = createLexerAndParser(source);
+        expect(parser.literal().MultilineStringLiteral().getText()).toBe(
+          source
+        );
+        expect(errorCounter.getNumErrors()).toBe(0);
+        expect(parser.getCurrentToken().type).toBe(-1);
+        const unit = createLexerAndParser(
+          "class C { String s = " + source + "; }"
+        );
+        unit.parser.compilationUnit();
+        expect(unit.errorCounter.getNumErrors()).toBe(0);
+      }
+    }
+  }
+);

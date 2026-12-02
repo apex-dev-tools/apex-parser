@@ -57,3 +57,40 @@ Practical consequences:
 
 This behaviour was verified on API 68.0 (Winter '27). Related issues: #146, and
 apex-dev-tools/apex-ls#326 for the consumer-side diagnostic.
+
+## Space Escapes in SOQL String Literals
+
+The grammar accepts `\s` and `\S` space escapes in SOQL string values, including
+inline queries in Apex:
+
+```apex
+List<Account> lower = [SELECT Id FROM Account WHERE Name = 'a\sb' LIMIT 1];
+List<Account> upper = [SELECT Id FROM Account WHERE Name = 'a\Sb' LIMIT 1];
+```
+
+Salesforce accepts these escapes in ordinary Apex and multiline strings, but
+rejects both query forms above with `Invalid Escape Character`. A query using the
+standard `\n` escape compiles on the platform.
+
+This difference is temporarily kept because a single lexer token, `StringLiteral`,
+serves both Apex strings and SOQL string values. Its shared `EscapeSequence` must
+accept the platform-valid Apex space escapes; the lexer does not distinguish
+whether that token will be consumed in an Apex expression or a query. Matching
+both contexts requires a separate SOQL escape policy rather than removing valid
+Apex escapes from the shared rule. That work is tracked in
+[#183](https://github.com/apex-dev-tools/apex-parser/issues/183).
+
+Practical consequences:
+- An inline query containing `\s` or `\S` parses without errors here but fails
+  platform compilation and deployment.
+- Consumers that require deployable queries must validate these query escapes
+  separately until the contexts are distinguished. A successful parse alone does
+  not establish that the query will compile on Salesforce.
+- No runtime escape decoding is performed; token text retains the backslash and
+  escape letter as written.
+
+The platform rejection was verified on API 68.0 (Winter '27), using Tooling
+`executeAnonymous`, as recorded in the
+[PR #181 review](https://github.com/apex-dev-tools/apex-parser/pull/181#discussion_r4777343359).
+The mirrored Java and TypeScript regressions pin the current parser acceptance
+until #183 changes it.

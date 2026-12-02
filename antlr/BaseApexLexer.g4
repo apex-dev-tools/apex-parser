@@ -334,13 +334,24 @@ BooleanLiteral
 // Multi-line strings (Salesforce Summer '26).
 // Body must start on a new line after the opening '''. The first newline is
 // part of the token but conventionally stripped at runtime by the platform.
-// CRLF acceptance via [\r\n] is deliberate and covered by tests; bare CR is also accepted.
+// The opening newline must be LF or CRLF. Bare CR remains valid in the body.
 // Declared before StringLiteral so longest-match prefers '''...''' over the
 // degenerate ''+'...'+'' fallback when a newline follows the opening.
-// Backslashes must form a valid EscapeSequence (matching StringLiteral
-// semantics — '\q' is rejected in both single- and triple-quoted forms).
+// Backslashes must form a regular escape or a multiline-only line continuation.
+// Tokens retain all source characters; runtime string decoding is not performed.
 MultilineStringLiteral
-    :   '\'\'\'' [\r\n] ( EscapeSequence | '\'' | ~['\\] )*? '\'\'\''
+    :   '\'\'\'' ('\r\n' | '\n') ( MultilineStringEscapeSequence | '\'' | ~['\\] )*? '\'\'\''
+    ;
+
+// Salesforce strips trailing spaces/tabs before processing line continuations.
+// Recognize them without altering token text. Body line endings include bare CR.
+// The platform also accepts FF, VT, NEL, LS and PS after the backslash.
+// ANTLR continues to advance line numbers on LF only, with no normalization.
+// Keep CRLF explicit to document the composite line ending.
+fragment
+MultilineStringEscapeSequence
+    :   EscapeSequence
+    |   '\\' [ \t]* ('\r\n' | [\r\n\f\u000B\u0085\u2028\u2029])
     ;
 
 StringLiteral
@@ -362,7 +373,7 @@ StringCharacter
 
 fragment
 EscapeSequence
-    :   '\\' [btnfr"'\\]
+    :   '\\' [btnfrs"'\\]
     |   '\\u' HexCharacter HexCharacter HexCharacter HexCharacter
     ;
 

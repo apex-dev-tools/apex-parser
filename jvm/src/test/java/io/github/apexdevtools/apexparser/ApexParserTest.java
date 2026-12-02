@@ -13,11 +13,14 @@
  */
 package io.github.apexdevtools.apexparser;
 
+import static io.github.apexdevtools.apexparser.SyntaxErrorCounter.createLexerAndParser;
 import static io.github.apexdevtools.apexparser.SyntaxErrorCounter.createParser;
 import static org.junit.jupiter.api.Assertions.*;
 
+import io.github.apexdevtools.apexparser.ApexParserFactory.LexerAndParser;
 import java.util.List;
 import java.util.Map;
+import org.antlr.v4.runtime.Token;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -328,7 +331,8 @@ public class ApexParserTest {
   @ParameterizedTest
   @ValueSource(strings = { "\n", "\r\n", "\r" })
   void testMultilineStringLineEndingsPreserveRawText(String newline) {
-    String body = newline + "Hello" + newline + "  World\\n" + newline;
+    String opening = newline.equals("\r") ? "\n" : newline;
+    String body = opening + "Hello" + newline + "  World\\n" + newline;
     String source = "'''" + body + "'''";
     Map.Entry<ApexParser, SyntaxErrorCounter> parserAndCounter = createParser(
       source
@@ -363,5 +367,128 @@ public class ApexParserTest {
       .compilationUnit();
     assertNotNull(context);
     assertEquals(0, parserAndCounter.getValue().getNumErrors());
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "\n", "\r\n", "\r" })
+  void testMultilineContinuationsInLiteralAndClass(String newline) {
+    for (String whitespace : new String[] { "", " ", "\t", " \t " }) {
+      for (String slashes : new String[] { "\\", "\\\\", "\\\\\\" }) {
+        for (boolean repeated : new boolean[] { false, true }) {
+          String body =
+            "hello " +
+            slashes +
+            whitespace +
+            newline +
+            "world" +
+            (repeated ? slashes + whitespace + newline : "");
+          String opening = newline.equals("\r") ? "\n" : newline;
+          String literal = "'''" + opening + body + "'''";
+          Map.Entry<LexerAndParser, SyntaxErrorCounter> pair =
+            createLexerAndParser(literal);
+          ApexParser parser = pair.getKey().getParser();
+          ApexParser.LiteralContext context = parser.literal();
+          assertEquals(0, pair.getValue().getNumErrors());
+          assertEquals(literal, context.MultilineStringLiteral().getText());
+          assertEquals(Token.EOF, parser.getCurrentToken().getType());
+          Map.Entry<LexerAndParser, SyntaxErrorCounter> unit =
+            createLexerAndParser(
+              "public class ContinuedMultiline {" +
+                newline +
+                "    String text = " +
+                literal +
+                ";" +
+                newline +
+                "}"
+            );
+          unit.getKey().getParser().compilationUnit();
+          assertEquals(0, unit.getValue().getNumErrors());
+          assertEquals(
+            Token.EOF,
+            unit.getKey().getParser().getCurrentToken().getType()
+          );
+        }
+      }
+    }
+  }
+
+  @Test
+  void testBareCRContinuationWithPlatformValidLFOpening() {
+    String source = "'''\nhello \\\rworld'''";
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
+      source
+    );
+    ApexParser parser = pair.getKey().getParser();
+    assertEquals(source, parser.literal().MultilineStringLiteral().getText());
+    assertEquals(0, pair.getValue().getNumErrors());
+    assertEquals(Token.EOF, parser.getCurrentToken().getType());
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+    strings = {
+      "\r",
+      "\r ",
+      " \n",
+      "\t\n",
+      " \r\n",
+      "\t\r\n",
+      " \t \n",
+      " \t \r\n",
+    }
+  )
+  void testParserRejectsOpeningWithoutImmediateLFOrCRLF(String opening) {
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
+      "class C { String s = '''" + opening + "hello'''; }"
+    );
+    pair.getKey().getParser().compilationUnit();
+    assertTrue(pair.getValue().getNumErrors() > 0);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "s", "S" })
+  void testSpaceEscapeParsesInBothForms(String escape) {
+    for (String source : new String[] {
+      "'hello\\" + escape + "world'",
+      "'''\nhello\\" + escape + "\nworld'''",
+      "'''\r\nhello\\" + escape + "\r\nworld'''",
+    }) {
+      Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
+        source
+      );
+      ApexParser parser = pair.getKey().getParser();
+      assertEquals(source, parser.literal().getText());
+      assertEquals(0, pair.getValue().getNumErrors());
+      assertEquals(Token.EOF, parser.getCurrentToken().getType());
+      Map.Entry<LexerAndParser, SyntaxErrorCounter> unit = createLexerAndParser(
+        "class C { String s = " + source + "; }"
+      );
+      unit.getKey().getParser().compilationUnit();
+      assertEquals(0, unit.getValue().getNumErrors());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "\f", "\u000b", "\u0085", "\u2028", "\u2029" })
+  void testAdditionalMultilineSeparatorsParseRaw(String separator) {
+    for (String whitespace : new String[] { "", " \t" }) {
+      for (String following : new String[] { "", "\n", "\r\n" }) {
+        String source =
+          "'''\nhello \\" + whitespace + separator + following + "world'''";
+        Map.Entry<LexerAndParser, SyntaxErrorCounter> pair =
+          createLexerAndParser(source);
+        ApexParser parser = pair.getKey().getParser();
+        assertEquals(
+          source,
+          parser.literal().MultilineStringLiteral().getText()
+        );
+        assertEquals(0, pair.getValue().getNumErrors());
+        assertEquals(Token.EOF, parser.getCurrentToken().getType());
+        Map.Entry<LexerAndParser, SyntaxErrorCounter> unit =
+          createLexerAndParser("class C { String s = " + source + "; }");
+        unit.getKey().getParser().compilationUnit();
+        assertEquals(0, unit.getValue().getNumErrors());
+      }
+    }
   }
 }

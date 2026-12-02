@@ -296,20 +296,26 @@ test("Multi-line continuation: bare CR body with platform-valid LF opening", () 
   expect(tokens.tokens[2].start).toBe(source.length + 1);
 });
 
-test.each(["\r", "\r ", " \n"])(
-  "Multiline opening requires immediate LF or CRLF: %j",
-  opening => {
-    const { tokens } = lex("'''" + opening + "hello'''");
-    expect(
-      tokens.tokens.every(
-        token => token.type !== ApexLexer.MultilineStringLiteral
-      )
-    ).toBe(true);
-    // Retain legacy StringLiteral fallback; the parser rejects these token sequences.
-    expect(tokens.tokens[0].type).toBe(ApexLexer.StringLiteral);
-    expect(tokens.tokens[0].text).toBe("''");
-  }
-);
+test.each([
+  "\r",
+  "\r ",
+  " \n",
+  "\t\n",
+  " \r\n",
+  "\t\r\n",
+  " \t \n",
+  " \t \r\n",
+])("Multiline opening requires immediate LF or CRLF: %j", opening => {
+  const { tokens } = lex("'''" + opening + "hello'''");
+  expect(
+    tokens.tokens.every(
+      token => token.type !== ApexLexer.MultilineStringLiteral
+    )
+  ).toBe(true);
+  // Retain legacy StringLiteral fallback; the parser rejects these token sequences.
+  expect(tokens.tokens[0].type).toBe(ApexLexer.StringLiteral);
+  expect(tokens.tokens[0].text).toBe("''");
+});
 
 test.each(["'''\nhello \\ \tx\nworld'''", "'''\nhello \\\u00a0\nworld'''"])(
   "Multiline continuation rejects nontrailing whitespace and NBSP: %j",
@@ -325,6 +331,74 @@ test.each(["\n", "\r\n", "\r"])(
       expect(
         lex("'hello \\" + whitespace + newline + "world'").errors
       ).toBeGreaterThan(0);
+    }
+  }
+);
+
+test.each(["s", "S"])(
+  "Space escape %s preserves raw ordinary/multiline text",
+  escape => {
+    const ordinary = "'hello\\" + escape + "world'";
+    const inputs = [ordinary];
+    for (const newline of ["\n", "\r\n"]) {
+      inputs.push("'''" + newline + "hello\\" + escape + newline + "world'''");
+    }
+    for (const source of inputs) {
+      const { tokens, errors } = lex(source + " x");
+      expect(errors).toBe(0);
+      expect(tokens.tokens[0].type).toBe(
+        source === ordinary
+          ? ApexLexer.StringLiteral
+          : ApexLexer.MultilineStringLiteral
+      );
+      expect(tokens.tokens[0].text).toBe(source);
+      expect(tokens.tokens[0].start).toBe(0);
+      expect(tokens.tokens[0].stop).toBe(source.length - 1);
+      const x = tokens.tokens[2];
+      expect(x.text).toBe("x");
+      expect(x.start).toBe(source.length + 1);
+      expect(x.line).toBe(source === ordinary ? 1 : 3);
+      expect(x.column).toBe(source === ordinary ? source.length + 1 : 9);
+    }
+  }
+);
+
+test.each(["\f", "\u000b", "\u0085", "\u2028", "\u2029"])(
+  "Additional multiline separator %j preserves raw text and ANTLR positions",
+  separator => {
+    for (const whitespace of ["", " \t"]) {
+      for (const following of ["", "\n", "\r\n"]) {
+        for (const count of [1, 2, 3]) {
+          const source =
+            "'''\nhello " +
+            "\\".repeat(count) +
+            whitespace +
+            separator +
+            following +
+            "world'''";
+          const prefix = "\n  ";
+          const { tokens, errors } = lex(prefix + source + " x\n  y");
+          expect(errors).toBe(0);
+          const literal = tokens.tokens[1];
+          expect(literal.type).toBe(ApexLexer.MultilineStringLiteral);
+          expect(literal.text).toBe(source);
+          expect(literal.start).toBe(prefix.length);
+          expect(literal.stop).toBe(prefix.length + source.length - 1);
+          expect(literal.line).toBe(2);
+          expect(literal.column).toBe(2);
+          const x = tokens.tokens[3];
+          expect(x.text).toBe("x");
+          expect(x.start).toBe(prefix.length + source.length + 1);
+          // Additional platform separators do not change ANTLR's LF-only tracking.
+          expect(x.line).toBe(following ? 4 : 3);
+          expect(x.column).toBe(following ? 9 : 16 + count + whitespace.length);
+          const y = tokens.tokens[5];
+          expect(y.text).toBe("y");
+          expect(y.line).toBe(x.line + 1);
+          expect(y.column).toBe(2);
+          expect(y.start).toBe(x.start + 4);
+        }
+      }
     }
   }
 );

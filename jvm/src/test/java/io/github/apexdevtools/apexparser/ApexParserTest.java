@@ -425,12 +425,70 @@ public class ApexParserTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = { "\r", "\r ", " \n" })
+  @ValueSource(
+    strings = {
+      "\r",
+      "\r ",
+      " \n",
+      "\t\n",
+      " \r\n",
+      "\t\r\n",
+      " \t \n",
+      " \t \r\n",
+    }
+  )
   void testParserRejectsOpeningWithoutImmediateLFOrCRLF(String opening) {
     Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
       "class C { String s = '''" + opening + "hello'''; }"
     );
     pair.getKey().getParser().compilationUnit();
     assertTrue(pair.getValue().getNumErrors() > 0);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "s", "S" })
+  void testSpaceEscapeParsesInBothForms(String escape) {
+    for (String source : new String[] {
+      "'hello\\" + escape + "world'",
+      "'''\nhello\\" + escape + "\nworld'''",
+      "'''\r\nhello\\" + escape + "\r\nworld'''",
+    }) {
+      Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
+        source
+      );
+      ApexParser parser = pair.getKey().getParser();
+      assertEquals(source, parser.literal().getText());
+      assertEquals(0, pair.getValue().getNumErrors());
+      assertEquals(Token.EOF, parser.getCurrentToken().getType());
+      Map.Entry<LexerAndParser, SyntaxErrorCounter> unit = createLexerAndParser(
+        "class C { String s = " + source + "; }"
+      );
+      unit.getKey().getParser().compilationUnit();
+      assertEquals(0, unit.getValue().getNumErrors());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "\f", "\u000b", "\u0085", "\u2028", "\u2029" })
+  void testAdditionalMultilineSeparatorsParseRaw(String separator) {
+    for (String whitespace : new String[] { "", " \t" }) {
+      for (String following : new String[] { "", "\n", "\r\n" }) {
+        String source =
+          "'''\nhello \\" + whitespace + separator + following + "world'''";
+        Map.Entry<LexerAndParser, SyntaxErrorCounter> pair =
+          createLexerAndParser(source);
+        ApexParser parser = pair.getKey().getParser();
+        assertEquals(
+          source,
+          parser.literal().MultilineStringLiteral().getText()
+        );
+        assertEquals(0, pair.getValue().getNumErrors());
+        assertEquals(Token.EOF, parser.getCurrentToken().getType());
+        Map.Entry<LexerAndParser, SyntaxErrorCounter> unit =
+          createLexerAndParser("class C { String s = " + source + "; }");
+        unit.getKey().getParser().compilationUnit();
+        assertEquals(0, unit.getValue().getNumErrors());
+      }
+    }
   }
 }

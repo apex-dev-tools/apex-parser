@@ -3,9 +3,11 @@
 ## Unreleased
 
 - Accept multiline string line continuations, including spaces or tabs between the
-  backslash and LF, CRLF, or bare CR ([#175](https://github.com/apex-dev-tools/apex-parser/issues/175)).
+  backslash and LF, CRLF, bare CR, FF, VT, U+0085, U+2028, or U+2029 ([#175](https://github.com/apex-dev-tools/apex-parser/issues/175)).
   Raw token/parse-tree text and existing source positions are preserved; runtime
   string decoding and newline suppression are not performed.
+- Accept `\s` and `\S` space escapes in ordinary and multiline strings, including
+  end-of-line space preservation in multiline literals.
 - **(SOURCE BREAKING)** Require LF or CRLF immediately after opening triple quotes, matching Salesforce.
   Bare-CR openings previously accepted by the parser are now rejected. Bare CR
   within multiline bodies and continuations remains supported. This acceptance

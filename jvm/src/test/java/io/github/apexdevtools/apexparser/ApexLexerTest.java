@@ -375,7 +375,18 @@ public class ApexLexerTest {
   }
 
   @ParameterizedTest
-  @ValueSource(strings = { "\r", "\r ", " \n" })
+  @ValueSource(
+    strings = {
+      "\r",
+      "\r ",
+      " \n",
+      "\t\n",
+      " \r\n",
+      "\t\r\n",
+      " \t \n",
+      " \t \r\n",
+    }
+  )
   void testMultilineOpeningRequiresImmediateLFOrCRLF(String opening) {
     Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(
       "'''" + opening + "hello'''"
@@ -409,6 +420,91 @@ public class ApexLexerTest {
       );
       new CommonTokenStream(lc.getKey()).fill();
       assertTrue(lc.getValue().getNumErrors() > 0);
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "s", "S" })
+  void testSpaceEscapesPreserveRawOrdinaryAndMultilineText(String escape) {
+    String ordinary = "'hello\\" + escape + "world'";
+    for (String source : new String[] {
+      ordinary,
+      "'''\nhello\\" + escape + "\nworld'''",
+      "'''\r\nhello\\" + escape + "\r\nworld'''",
+    }) {
+      Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(source + " x");
+      CommonTokenStream tokens = new CommonTokenStream(lc.getKey());
+      tokens.fill();
+      assertEquals(0, lc.getValue().getNumErrors());
+      boolean single = source.equals(ordinary);
+      assertEquals(
+        single ? ApexLexer.StringLiteral : ApexLexer.MultilineStringLiteral,
+        tokens.get(0).getType()
+      );
+      assertEquals(source, tokens.get(0).getText());
+      assertEquals(0, tokens.get(0).getStartIndex());
+      assertEquals(source.length() - 1, tokens.get(0).getStopIndex());
+      Token x = tokens.get(2);
+      assertEquals("x", x.getText());
+      assertEquals(source.length() + 1, x.getStartIndex());
+      assertEquals(single ? 1 : 3, x.getLine());
+      assertEquals(single ? source.length() + 1 : 9, x.getCharPositionInLine());
+    }
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { "\f", "\u000b", "\u0085", "\u2028", "\u2029" })
+  void testAdditionalMultilineSeparatorsPreserveRawTextAndPositions(
+    String separator
+  ) {
+    for (String whitespace : new String[] { "", " \t" }) {
+      for (String following : new String[] { "", "\n", "\r\n" }) {
+        for (String slashes : new String[] { "\\", "\\\\", "\\\\\\" }) {
+          String source =
+            "'''\nhello " +
+            slashes +
+            whitespace +
+            separator +
+            following +
+            "world'''";
+          String prefix = "\n  ";
+          Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(
+            prefix + source + " x\n  y"
+          );
+          CommonTokenStream tokens = new CommonTokenStream(lc.getKey());
+          tokens.fill();
+          assertEquals(0, lc.getValue().getNumErrors());
+          Token literal = tokens.get(1);
+          assertEquals(ApexLexer.MultilineStringLiteral, literal.getType());
+          assertEquals(source, literal.getText());
+          assertEquals(prefix.length(), literal.getStartIndex());
+          assertEquals(
+            prefix.length() + source.length() - 1,
+            literal.getStopIndex()
+          );
+          assertEquals(2, literal.getLine());
+          assertEquals(2, literal.getCharPositionInLine());
+          Token x = tokens.get(3);
+          assertEquals("x", x.getText());
+          assertEquals(
+            prefix.length() + source.length() + 1,
+            x.getStartIndex()
+          );
+          // Additional platform separators do not change ANTLR's LF-only tracking.
+          assertEquals(following.isEmpty() ? 3 : 4, x.getLine());
+          assertEquals(
+            following.isEmpty()
+              ? 16 + slashes.length() + whitespace.length()
+              : 9,
+            x.getCharPositionInLine()
+          );
+          Token y = tokens.get(5);
+          assertEquals("y", y.getText());
+          assertEquals(x.getLine() + 1, y.getLine());
+          assertEquals(2, y.getCharPositionInLine());
+          assertEquals(x.getStartIndex() + 4, y.getStartIndex());
+        }
+      }
     }
   }
 }

@@ -386,7 +386,16 @@ test("Multiline bare CR continuation parses with platform-valid LF opening", () 
   expect(parser.getCurrentToken().type).toBe(-1);
 });
 
-test.each(["\r", "\r ", " \n"])(
+test.each([
+  "\r",
+  "\r ",
+  " \n",
+  "\t\n",
+  " \r\n",
+  "\t\r\n",
+  " \t \n",
+  " \t \r\n",
+])(
   "Parser rejects multiline opening without immediate LF/CRLF: %j",
   opening => {
     const { parser, errorCounter } = createLexerAndParser(
@@ -394,5 +403,49 @@ test.each(["\r", "\r ", " \n"])(
     );
     parser.compilationUnit();
     expect(errorCounter.getNumErrors()).toBeGreaterThan(0);
+  }
+);
+
+test.each(["s", "S"])(
+  "Space escape %s parses in both literal forms",
+  escape => {
+    for (const source of [
+      "'hello\\" + escape + "world'",
+      "'''\nhello\\" + escape + "\nworld'''",
+      "'''\r\nhello\\" + escape + "\r\nworld'''",
+    ]) {
+      const { parser, errorCounter } = createLexerAndParser(source);
+      expect(parser.literal().getText()).toBe(source);
+      expect(errorCounter.getNumErrors()).toBe(0);
+      expect(parser.getCurrentToken().type).toBe(-1);
+      const unit = createLexerAndParser(
+        "class C { String s = " + source + "; }"
+      );
+      unit.parser.compilationUnit();
+      expect(unit.errorCounter.getNumErrors()).toBe(0);
+    }
+  }
+);
+
+test.each(["\f", "\u000b", "\u0085", "\u2028", "\u2029"])(
+  "Additional multiline separator %j parses raw",
+  separator => {
+    for (const whitespace of ["", " \t"]) {
+      for (const following of ["", "\n", "\r\n"]) {
+        const source =
+          "'''\nhello \\" + whitespace + separator + following + "world'''";
+        const { parser, errorCounter } = createLexerAndParser(source);
+        expect(parser.literal().MultilineStringLiteral().getText()).toBe(
+          source
+        );
+        expect(errorCounter.getNumErrors()).toBe(0);
+        expect(parser.getCurrentToken().type).toBe(-1);
+        const unit = createLexerAndParser(
+          "class C { String s = " + source + "; }"
+        );
+        unit.parser.compilationUnit();
+        expect(unit.errorCounter.getNumErrors()).toBe(0);
+      }
+    }
   }
 );

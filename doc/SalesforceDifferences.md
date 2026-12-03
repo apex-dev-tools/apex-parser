@@ -67,12 +67,30 @@ in a `LIKE` pattern:
 List<Account> a = [SELECT Id FROM Account WHERE Name LIKE 'a\_b%'];
 ```
 
-These escapes are invalid in ordinary Apex strings. The shared `StringLiteral`
-token does not accept them, so the literal is lexed as an `InvalidStringLiteral`
-and the parser reports it as a syntax error (`invalid string literal 'a\_b%'`).
-The parse tree is still complete. Accepting these escapes only inside SOQL is
-tracked in [#182](https://github.com/apex-dev-tools/apex-parser/issues/182); the
-parser-side `reportInvalidString` helper is where that context check belongs.
+These escapes are invalid in ordinary Apex strings, and `StringLiteral` is the
+one token used for both contexts, so the lexer still produces an
+`InvalidStringLiteral` for `'a\_b%'`. The parser decides whether to report it
+([#182](https://github.com/apex-dev-tools/apex-parser/issues/182)):
+
+- Inside an inline SOQL query (any string position with a `soqlLiteral`
+  ancestor), an `InvalidStringLiteral` whose only invalid escapes are `\_`
+  and/or `\%` is not reported. One with any other invalid escape, such as
+  `'a\q\_b'`, is reported as before.
+- Standalone SOQL, parsed with `query()` and no Apex context, is treated the same
+  way, since these are SOQL escapes.
+- A bind expression inside a query (`:('a\_b')`) is Apex, so it is reported.
+- Apex strings and SOSL strings (for example `WITH DIVISION = 'a\_b'`) are still
+  reported.
+
+Consumers that inspect token types will still see `InvalidStringLiteral` for
+these values, even though no error is reported. The context check and the
+per-context escape set live in the `reportInvalidString` helper in each target's
+`ApexParser.g4`.
+
+The platform has been confirmed to accept these escapes with `LIKE` in a
+`WHERE` clause (API 68.0). The rule is applied at every inline SOQL string
+position pending probes of other operators and positions (`FORMULA`,
+`DISTANCE`, `DATASPACE`).
 
 ## Space Escapes in SOQL String Literals
 

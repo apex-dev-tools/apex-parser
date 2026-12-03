@@ -219,4 +219,215 @@ public class InvalidStringLiteralTest {
     parserAndCounter.getKey().compilationUnit();
     assertEquals(1, parserAndCounter.getValue().getNumErrors());
   }
+
+  // #182: SOQL accepts \_ and \% (LIKE wildcard escapes); Apex strings do not.
+
+  static Stream<Arguments> soqlLikeEscapeCases() {
+    List<Arguments> cases = new ArrayList<>();
+    for (String lit : new String[] { "'a\\_b'", "'a\\%b'" }) {
+      cases.add(
+        Arguments.of(
+          "inline WHERE LIKE " + lit,
+          inMethod(
+            "List<Account> a = [SELECT Id FROM Account WHERE Name LIKE " +
+              lit +
+              " LIMIT 1];"
+          ),
+          false
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "inline WHERE = " + lit,
+          inMethod(
+            "List<Account> a = [SELECT Id FROM Account WHERE Name = " +
+              lit +
+              "];"
+          ),
+          false
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "inline WHERE IN list " + lit,
+          inMethod(
+            "List<Account> a = [SELECT Id FROM Account WHERE Name IN ('x', " +
+              lit +
+              ")];"
+          ),
+          false
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "inline subquery WHERE " + lit,
+          inMethod(
+            "List<Account> a = [SELECT Id, (SELECT Id FROM Contacts WHERE Name LIKE " +
+              lit +
+              ") FROM Account];"
+          ),
+          false
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "inline FORMULA " + lit,
+          inMethod(
+            "List<Account> a = [SELECT Id FROM Account WHERE FORMULA(" +
+              lit +
+              ") = 1];"
+          ),
+          false
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "inline DISTANCE unit " + lit,
+          inMethod(
+            "List<Account> a = [SELECT Id FROM Account WHERE DISTANCE(Loc__c, GEOLOCATION(1, 2), " +
+              lit +
+              ") < 10];"
+          ),
+          false
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "standalone WHERE LIKE " + lit,
+          "SELECT Id FROM Account WHERE Name LIKE " + lit,
+          true
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "standalone DATASPACE " + lit,
+          "SELECT Id FROM Account SET OPTIONS (dataspace = " + lit + ")",
+          true
+        )
+      );
+    }
+    return cases.stream();
+  }
+
+  private static ParserRuleContext parse(
+    LexerAndParser pair,
+    boolean standaloneQuery
+  ) {
+    ApexParser parser = pair.getParser();
+    return standaloneQuery ? parser.query() : parser.compilationUnit();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("soqlLikeEscapeCases")
+  void testSoqlLikeEscapeIsNotReported(
+    String name,
+    String source,
+    boolean standaloneQuery
+  ) {
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pairAndCounter =
+      createLexerAndParser(source);
+    ParserRuleContext context = parse(pairAndCounter.getKey(), standaloneQuery);
+    assertEquals(0, pairAndCounter.getValue().getErrors().size());
+    assertEquals(stripped(source), stripped(context.getText()));
+  }
+
+  @Test
+  void testSoqlLikeEscapeAlongsideValidEscapesIsNotReported() {
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pairAndCounter =
+      createLexerAndParser(
+        inMethod(
+          "List<Account> a = [SELECT Id FROM Account WHERE Name LIKE 'a\\n\\u0041\\'\\_\\%'];"
+        )
+      );
+    parse(pairAndCounter.getKey(), false);
+    assertEquals(0, pairAndCounter.getValue().getErrors().size());
+  }
+
+  static Stream<Arguments> likeEscapeReportedCases() {
+    List<Arguments> cases = new ArrayList<>();
+    for (String lit : new String[] { "'a\\_b'", "'a\\%b'" }) {
+      cases.add(
+        Arguments.of(
+          "Apex field " + lit,
+          inClass("String s = " + lit + ";"),
+          lit,
+          false
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "Apex bind inside SOQL " + lit,
+          inMethod(
+            "List<Account> a = [SELECT Id FROM Account WHERE Name = :(" +
+              lit +
+              ")];"
+          ),
+          lit,
+          false
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "SOSL WITH DIVISION " + lit,
+          inMethod(
+            "List<List<SObject>> r = [FIND 'x' IN ALL FIELDS RETURNING Account WITH DIVISION = " +
+              lit +
+              "];"
+          ),
+          lit,
+          false
+        )
+      );
+    }
+    cases.add(
+      Arguments.of(
+        "mixed escape in inline SOQL",
+        inMethod(
+          "List<Account> a = [SELECT Id FROM Account WHERE Name LIKE 'a\\q\\_b'];"
+        ),
+        "'a\\q\\_b'",
+        false
+      )
+    );
+    cases.add(
+      Arguments.of(
+        "short unicode escape in inline SOQL",
+        inMethod(
+          "List<Account> a = [SELECT Id FROM Account WHERE Name LIKE 'a\\_\\u00'];"
+        ),
+        "'a\\_\\u00'",
+        false
+      )
+    );
+    cases.add(
+      Arguments.of(
+        "mixed escape in standalone SOQL",
+        "SELECT Id FROM Account WHERE Name LIKE 'a\\%\\q'",
+        "'a\\%\\q'",
+        true
+      )
+    );
+    return cases.stream();
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("likeEscapeReportedCases")
+  void testInvalidEscapeIsReportedOnce(
+    String name,
+    String source,
+    String lit,
+    boolean standaloneQuery
+  ) {
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pairAndCounter =
+      createLexerAndParser(source);
+    parse(pairAndCounter.getKey(), standaloneQuery);
+    List<SyntaxErrorCounter.SyntaxError> errors = pairAndCounter
+      .getValue()
+      .getErrors();
+    assertEquals(1, errors.size());
+    int[] position = positionOf(source, source.indexOf(lit));
+    assertEquals(position[0], errors.get(0).line);
+    assertEquals(position[1], errors.get(0).column);
+    assertTrue(errors.get(0).msg.contains(lit));
+  }
 }

@@ -41,9 +41,13 @@ public class ApexParserTest {
 
   @ParameterizedTest
   @ValueSource(strings = { "'test\\x'", "'\\u00'", "'\\u00GG'" })
-  void testInvalidStringLiteralPreservesSurroundingParseTree(String literal) {
+  void testInvalidStringLiteralIsReportedAndPreservesSurroundingParseTree(
+    String literal
+  ) {
+    String source =
+      "public class T { String value = " + literal + "; Integer after = 1; }";
     Map.Entry<ApexParser, SyntaxErrorCounter> parserAndCounter = createParser(
-      "public class T { String value = " + literal + "; Integer after = 1; }"
+      source
     );
 
     ApexParser.CompilationUnitContext context = parserAndCounter
@@ -51,7 +55,15 @@ public class ApexParserTest {
       .compilationUnit();
 
     assertNotNull(context);
-    assertEquals(0, parserAndCounter.getValue().getNumErrors());
+    assertEquals(1, parserAndCounter.getValue().getNumErrors());
+    SyntaxErrorCounter.SyntaxError error = parserAndCounter
+      .getValue()
+      .getErrors()
+      .get(0);
+    assertEquals(1, error.line);
+    assertEquals(source.indexOf(literal), error.column);
+    assertEquals("invalid string literal " + literal, error.msg);
+    assertTrue(context.getText().contains("Integerafter=1;"));
   }
 
   @Test

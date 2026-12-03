@@ -12,6 +12,11 @@
   Bare-CR openings previously accepted by the parser are now rejected. Bare CR
   within multiline bodies and continuations remains supported. This acceptance
   narrowing requires a minor release rather than a patch release.
+- **(BREAKING)** Keep malformed single-quoted strings as a new `InvalidStringLiteral` token, accepted at every Apex, SOQL and SOSL string position ([#177](https://github.com/apex-dev-tools/apex-parser/pull/177))
+  - At those positions `StringLiteral()` can return null; the text is available from `InvalidStringLiteral()`
+  - Numeric token type IDs after the new lexer rule have shifted. Consumers that switch on `StringLiteral`, or that inline or persist token IDs, need updating
+- Report invalid string literals as syntax errors again, through the parser's error listener at the offending token, while keeping the parse tree past the bad literal ([#185](https://github.com/apex-dev-tools/apex-parser/pull/185), fixes [#184](https://github.com/apex-dev-tools/apex-parser/issues/184))
+  - SOQL `LIKE` escapes such as `\_` and `\%` are still reported as errors until [#182](https://github.com/apex-dev-tools/apex-parser/issues/182) is fixed
 
 ## 5.3.0 - 2026-10-16
 

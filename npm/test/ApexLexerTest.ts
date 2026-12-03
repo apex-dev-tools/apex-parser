@@ -85,12 +85,15 @@ test.each(["'test\\x'", "'\\u00'", "'\\u00GG'"])(
   }
 );
 
-test("Invalid string literal is captured via createLexerAndParser", () => {
+test("Invalid string literal is reported via createLexerAndParser", () => {
   const { parser, errorCounter } = createLexerAndParser(
     "public class X { String s = '\\q'; }"
   );
   parser.compilationUnit();
-  expect(errorCounter.getNumErrors()).toEqual(0);
+  // No lexer error; the parser reports the InvalidStringLiteral token once.
+  expect(errorCounter.errors).toEqual([
+    { line: 1, column: 28, msg: "invalid string literal '\\q'" },
+  ]);
 });
 
 // Salesforce Summer '26 multi-line string literals: '''<NL>...'''

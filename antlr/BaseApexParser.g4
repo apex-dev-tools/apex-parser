@@ -252,7 +252,7 @@ literal
     | LongLiteral
     | NumberLiteral
     | StringLiteral
-    | InvalidStringLiteral
+    | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);}
     | MultilineStringLiteral
     | BooleanLiteral
     | NULL
@@ -351,7 +351,7 @@ whenLiteral
     : (SUB|ADD)* IntegerLiteral
     | (SUB|ADD)* LongLiteral
     | StringLiteral
-    | InvalidStringLiteral
+    | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);}
     | MultilineStringLiteral
     | NULL
     | qualifiedName
@@ -668,7 +668,7 @@ soqlFunction
     | WEEK_IN_MONTH LPAREN dateFieldName RPAREN
     | WEEK_IN_YEAR LPAREN dateFieldName RPAREN
     | FIELDS LPAREN soqlFieldsParameter RPAREN
-    | DISTANCE LPAREN locationValue COMMA locationValue COMMA (StringLiteral | InvalidStringLiteral | MultilineStringLiteral) RPAREN
+    | DISTANCE LPAREN locationValue COMMA locationValue COMMA (StringLiteral | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | MultilineStringLiteral) RPAREN
     | GROUPING LPAREN fieldName RPAREN
     | CONVERT_CURRENCY LPAREN fieldName RPAREN
     ;
@@ -718,7 +718,7 @@ whereConditionalExpression
 
 whereFieldExpression
     : fieldExpression
-    | FORMULA LPAREN (StringLiteral | InvalidStringLiteral) RPAREN comparisonOperator value;
+    | FORMULA LPAREN (StringLiteral | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);}) RPAREN comparisonOperator value;
 
 logicalExpression
     : conditionalExpression (SOQLAND conditionalExpression)*
@@ -741,7 +741,7 @@ value
     | BooleanLiteral
     | signedNumber
     | StringLiteral
-    | InvalidStringLiteral
+    | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);}
     | MultilineStringLiteral
     | DateLiteral
     | TimeLiteral
@@ -831,7 +831,7 @@ setOptionsClause
     ;
 
 queryOption
-    : DATASPACE ASSIGN (StringLiteral | InvalidStringLiteral)
+    : DATASPACE ASSIGN (StringLiteral | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);})
     | HONOR_EMPTY_STRINGS ASSIGN BooleanLiteral
     ;
 
@@ -907,13 +907,13 @@ soslClauses
     ;
 
 soslWithClause
-    : WITH DIVISION ASSIGN (StringLiteral | InvalidStringLiteral | MultilineStringLiteral | boundExpression)
+    : WITH DIVISION ASSIGN (StringLiteral | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | MultilineStringLiteral | boundExpression)
     | WITH DATA CATEGORY filteringExpression
     | WITH SNIPPET (LPAREN TARGET_LENGTH ASSIGN IntegerLiteral RPAREN)?
     | WITH NETWORK IN LPAREN networkList RPAREN
-    | WITH NETWORK ASSIGN (StringLiteral | InvalidStringLiteral | MultilineStringLiteral)
-    | WITH PRICEBOOKID ASSIGN (StringLiteral | InvalidStringLiteral | MultilineStringLiteral)
-    | WITH METADATA ASSIGN (StringLiteral | InvalidStringLiteral | MultilineStringLiteral)
+    | WITH NETWORK ASSIGN (StringLiteral | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | MultilineStringLiteral)
+    | WITH PRICEBOOKID ASSIGN (StringLiteral | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | MultilineStringLiteral)
+    | WITH METADATA ASSIGN (StringLiteral | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | MultilineStringLiteral)
     | WITH HIGHLIGHT
     | WITH SPELL_CORRECTION ASSIGN (BooleanLiteral | boundExpression)
     | WITH USER_MODE
@@ -953,7 +953,7 @@ updateType
     : TRACKING | VIEWSTAT;
 
 networkList
-    : (StringLiteral | InvalidStringLiteral | MultilineStringLiteral) (COMMA networkList)?
+    : (StringLiteral | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | MultilineStringLiteral) (COMMA networkList)?
     ;
 
 soslId

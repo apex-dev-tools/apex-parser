@@ -318,16 +318,22 @@ test.each([
 });
 
 test.each(["'test\\x'", "'\\u00'", "'\\u00GG'"])(
-  "Invalid string literal %s preserves the surrounding parse tree",
+  "Invalid string literal %s is reported and preserves the surrounding parse tree",
   literal => {
-    const [parser, errorCounter] = createParser(
-      `public class T { String value = ${literal}; Integer after = 1; }`
-    );
+    const source = `public class T { String value = ${literal}; Integer after = 1; }`;
+    const [parser, errorCounter] = createParser(source);
 
     const context = parser.compilationUnit();
 
     expect(context).toBeInstanceOf(CompilationUnitContext);
-    expect(errorCounter.getNumErrors()).toEqual(0);
+    expect(errorCounter.errors).toEqual([
+      {
+        line: 1,
+        column: source.indexOf(literal),
+        msg: `invalid string literal ${literal}`,
+      },
+    ]);
+    expect(context.getText()).toContain("Integerafter=1;");
   }
 );
 

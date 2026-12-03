@@ -61,9 +61,14 @@ public final class ApexParserFactory {
   /**
    * Creates a lexer and parser pair with the given error listener attached to
    * both. This is the recommended way to capture all syntax errors when parsing
-   * full Apex source - lexer errors (e.g. invalid string escape sequences) are
-   * only reported to listeners attached to the lexer, and parser errors are
-   * only reported to listeners attached to the parser.
+   * full Apex source - lexer errors are only reported to listeners attached to
+   * the lexer, and parser errors are only reported to listeners attached to
+   * the parser.
+   *
+   * A single-quoted string with an invalid escape sequence (e.g. '\q') is not a
+   * lexer error. The lexer keeps it as one InvalidStringLiteral token, and the
+   * parser reports it as a syntax error at that token while still building the
+   * parse tree past it.
    */
   public static LexerAndParser createLexerAndParser(
     CharStream stream,

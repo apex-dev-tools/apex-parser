@@ -15,16 +15,37 @@ package io.github.apexdevtools.apexparser;
 
 import io.github.apexdevtools.apexparser.ApexParserFactory.LexerAndParser;
 import java.util.AbstractMap;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.antlr.v4.runtime.CharStreams;
 
 public class SyntaxErrorCounter extends ApexErrorListener {
 
+  public static final class SyntaxError {
+
+    public final int line;
+    public final int column;
+    public final String msg;
+
+    SyntaxError(int line, int column, String msg) {
+      this.line = line;
+      this.column = column;
+      this.msg = msg;
+    }
+  }
+
   private int numErrors = 0;
+  private final List<SyntaxError> errors = new ArrayList<>();
 
   @Override
   public void apexSyntaxError(int line, int column, String msg) {
     this.numErrors += 1;
+    this.errors.add(new SyntaxError(line, column, msg));
+  }
+
+  public List<SyntaxError> getErrors() {
+    return this.errors;
   }
 
   public int getNumErrors() {

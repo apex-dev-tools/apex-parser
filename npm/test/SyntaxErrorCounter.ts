@@ -18,9 +18,11 @@ import { ApexParserFactory } from "../src/ApexParserFactory.js";
 
 export class SyntaxErrorCounter extends ApexErrorListener {
   numErrors = 0;
+  errors: { line: number; column: number; msg: string }[] = [];
 
   apexSyntaxError(line: number, column: number, msg: string): void {
     this.numErrors += 1;
+    this.errors.push({ line, column, msg });
   }
 
   getNumErrors(): number {

@@ -115,11 +115,19 @@ public class ApexLexerTest {
   }
 
   @Test
-  void testInvalidStringLiteralCapturedViaCreateLexerAndParser() {
+  void testInvalidStringLiteralReportedViaCreateLexerAndParser() {
     Map.Entry<LexerAndParser, SyntaxErrorCounter> pairAndCounter =
       createLexerAndParser("public class X { String s = '\\q'; }");
     pairAndCounter.getKey().getParser().compilationUnit();
-    assertEquals(0, pairAndCounter.getValue().getNumErrors());
+    // No lexer error; the parser reports the InvalidStringLiteral token once.
+    assertEquals(1, pairAndCounter.getValue().getNumErrors());
+    SyntaxErrorCounter.SyntaxError error = pairAndCounter
+      .getValue()
+      .getErrors()
+      .get(0);
+    assertEquals(1, error.line);
+    assertEquals(28, error.column);
+    assertEquals("invalid string literal '\\q'", error.msg);
   }
 
   // Salesforce Summer '26 multi-line string literals: '''<NL>...'''

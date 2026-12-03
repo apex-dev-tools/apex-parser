@@ -86,7 +86,7 @@ ApexParseTreeWalker.DEFAULT.walk(listener, parser.compilationUnit());
 
 ### Capturing syntax errors
 
-Lexer errors (e.g. invalid string escape sequences) are only reported to listeners attached to the lexer, while parser errors are only reported to listeners attached to the parser. To capture both from a single listener, use `createLexerAndParser`, which wires the listener to both:
+Lexer errors are only reported to listeners attached to the lexer, while parser errors are only reported to listeners attached to the parser. To capture both from a single listener, use `createLexerAndParser`, which wires the listener to both:
 
 ```typescript
 import { ApexParserFactory, ApexErrorListener } from "@apexdevtools/apex-parser";
@@ -109,6 +109,12 @@ LexerAndParser pair = ApexParserFactory.createLexerAndParser(
   CharStreams.fromString(source), listener);
 pair.getParser().compilationUnit();
 ```
+
+### Invalid string literals
+
+A single-quoted string with an invalid escape sequence, such as `'\q'` or `'\u00'`, is lexed as one `InvalidStringLiteral` token instead of failing in the lexer. The parser accepts it at every Apex, SOQL and SOSL string position, so the parse tree is kept past the bad literal, and reports one syntax error per invalid literal, at the literal's line and column, to the parser's error listeners.
+
+At these positions `StringLiteral()` returns null for an invalid literal; the token text is available from `InvalidStringLiteral()`. Consumers that read string values from the tree (for example `LiteralContext`, `WhenLiteralContext`, SOQL `ValueContext` and SOSL `WITH` clauses) need to handle both.
 
 ### Multiline string source text
 

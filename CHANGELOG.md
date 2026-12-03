@@ -16,7 +16,9 @@
   - At those positions `StringLiteral()` can return null; the text is available from `InvalidStringLiteral()`
   - Numeric token type IDs after the new lexer rule have shifted. Consumers that switch on `StringLiteral`, or that inline or persist token IDs, need updating
 - Report invalid string literals as syntax errors again, through the parser's error listener at the offending token, while keeping the parse tree past the bad literal ([#185](https://github.com/apex-dev-tools/apex-parser/pull/185), fixes [#184](https://github.com/apex-dev-tools/apex-parser/issues/184))
-  - SOQL `LIKE` escapes such as `\_` and `\%` are still reported as errors until [#182](https://github.com/apex-dev-tools/apex-parser/issues/182) is fixed
+- Do not report the SOQL `LIKE` wildcard escapes `\_` and `\%` in SOQL string values ([#182](https://github.com/apex-dev-tools/apex-parser/issues/182))
+  - Applies to every string position inside an inline `[SELECT ...]` query and in standalone SOQL parsed with `query()`. The token is still `InvalidStringLiteral`; only the error report is suppressed
+  - Still reported in ordinary Apex strings (including binds inside a query), in SOSL, and when the literal also contains any other invalid escape such as `'a\q\_b'`
 
 ## 5.3.0 - 2026-10-16
 

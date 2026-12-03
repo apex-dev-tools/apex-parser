@@ -156,3 +156,153 @@ test("Parser-only listener sees the invalid literal error", () => {
   parser.compilationUnit();
   expect(errorCounter.getNumErrors()).toBe(1);
 });
+
+// #182: SOQL accepts \_ and \% (LIKE wildcard escapes); Apex strings do not.
+
+const soqlLikeEscapeCases: Case[] = ["'a\\_b'", "'a\\%b'"].flatMap(
+  (lit): Case[] => [
+    [
+      `inline WHERE LIKE ${lit}`,
+      inMethod(
+        `List<Account> a = [SELECT Id FROM Account WHERE Name LIKE ${lit} LIMIT 1];`
+      ),
+      "compilationUnit",
+    ],
+    [
+      `inline WHERE = ${lit}`,
+      inMethod(
+        `List<Account> a = [SELECT Id FROM Account WHERE Name = ${lit}];`
+      ),
+      "compilationUnit",
+    ],
+    [
+      `inline WHERE IN list ${lit}`,
+      inMethod(
+        `List<Account> a = [SELECT Id FROM Account WHERE Name IN ('x', ${lit})];`
+      ),
+      "compilationUnit",
+    ],
+    [
+      `inline subquery WHERE ${lit}`,
+      inMethod(
+        `List<Account> a = [SELECT Id, (SELECT Id FROM Contacts WHERE Name LIKE ${lit}) FROM Account];`
+      ),
+      "compilationUnit",
+    ],
+    [
+      `inline FORMULA ${lit}`,
+      inMethod(
+        `List<Account> a = [SELECT Id FROM Account WHERE FORMULA(${lit}) = 1];`
+      ),
+      "compilationUnit",
+    ],
+    [
+      `inline DISTANCE unit ${lit}`,
+      inMethod(
+        `List<Account> a = [SELECT Id FROM Account WHERE DISTANCE(Loc__c, GEOLOCATION(1, 2), ${lit}) < 10];`
+      ),
+      "compilationUnit",
+    ],
+    [
+      `standalone WHERE LIKE ${lit}`,
+      `SELECT Id FROM Account WHERE Name LIKE ${lit}`,
+      "query",
+    ],
+    [
+      `standalone DATASPACE ${lit}`,
+      `SELECT Id FROM Account SET OPTIONS (dataspace = ${lit})`,
+      "query",
+    ],
+  ]
+);
+
+test.each(soqlLikeEscapeCases)(
+  "SOQL LIKE escape in %s is not reported",
+  (_name, source, rule) => {
+    const { context, errorCounter } = parse(source, rule);
+    expect(errorCounter.errors).toEqual([]);
+    expect(
+      context
+        .getText()
+        .replace(/<EOF>$/, "")
+        .replace(/\s+/g, "")
+    ).toBe(source.replace(/\s+/g, ""));
+  }
+);
+
+test("SOQL LIKE escape alongside valid escapes is not reported", () => {
+  const { errorCounter } = parse(
+    inMethod(
+      "List<Account> a = [SELECT Id FROM Account WHERE Name LIKE 'a\\n\\u0041\\'\\_\\%'];"
+    ),
+    "compilationUnit"
+  );
+  expect(errorCounter.errors).toEqual([]);
+});
+
+const likeEscapeReportedCases: [
+  string,
+  string,
+  string,
+  "compilationUnit" | "query",
+][] = [
+  ...["'a\\_b'", "'a\\%b'"].flatMap(
+    (lit): [string, string, string, "compilationUnit" | "query"][] => [
+      [
+        `Apex field ${lit}`,
+        inClass(`String s = ${lit};`),
+        lit,
+        "compilationUnit",
+      ],
+      [
+        `Apex bind inside SOQL ${lit}`,
+        inMethod(
+          `List<Account> a = [SELECT Id FROM Account WHERE Name = :(${lit})];`
+        ),
+        lit,
+        "compilationUnit",
+      ],
+      [
+        `SOSL WITH DIVISION ${lit}`,
+        inMethod(
+          `List<List<SObject>> r = [FIND 'x' IN ALL FIELDS RETURNING Account WITH DIVISION = ${lit}];`
+        ),
+        lit,
+        "compilationUnit",
+      ],
+    ]
+  ),
+  [
+    "mixed escape in inline SOQL",
+    inMethod(
+      "List<Account> a = [SELECT Id FROM Account WHERE Name LIKE 'a\\q\\_b'];"
+    ),
+    "'a\\q\\_b'",
+    "compilationUnit",
+  ],
+  [
+    "short unicode escape in inline SOQL",
+    inMethod(
+      "List<Account> a = [SELECT Id FROM Account WHERE Name LIKE 'a\\_\\u00'];"
+    ),
+    "'a\\_\\u00'",
+    "compilationUnit",
+  ],
+  [
+    "mixed escape in standalone SOQL",
+    "SELECT Id FROM Account WHERE Name LIKE 'a\\%\\q'",
+    "'a\\%\\q'",
+    "query",
+  ],
+];
+
+test.each(likeEscapeReportedCases)(
+  "Invalid escape in %s is reported once",
+  (_name, source, lit, rule) => {
+    const { errorCounter } = parse(source, rule);
+    expect(errorCounter.errors).toHaveLength(1);
+    const [line, column] = positionOf(source, source.indexOf(lit));
+    expect(errorCounter.errors[0]).toMatchObject({ line, column });
+    expect(errorCounter.errors[0].msg).toContain(lit);
+  }
+);

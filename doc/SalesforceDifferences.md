@@ -58,22 +58,6 @@ Practical consequences:
 This behaviour was verified on API 68.0 (Winter '27). Related issues: #146, and
 apex-dev-tools/apex-ls#326 for the consumer-side diagnostic.
 
-## LIKE Wildcard Escapes in SOQL String Literals
-
-Salesforce accepts the `\_` and `\%` escapes in SOQL string values, for example
-in a `LIKE` pattern:
-
-```apex
-List<Account> a = [SELECT Id FROM Account WHERE Name LIKE 'a\_b%'];
-```
-
-These escapes are invalid in ordinary Apex strings. The shared `StringLiteral`
-token does not accept them, so the literal is lexed as an `InvalidStringLiteral`
-and the parser reports it as a syntax error (`invalid string literal 'a\_b%'`).
-The parse tree is still complete. Accepting these escapes only inside SOQL is
-tracked in [#182](https://github.com/apex-dev-tools/apex-parser/issues/182); the
-parser-side `reportInvalidString` helper is where that context check belongs.
-
 ## Space Escapes in SOQL String Literals
 
 The grammar accepts `\s` and `\S` space escapes in SOQL string values, including

@@ -68,7 +68,9 @@ public final class ApexParserFactory {
    * A single-quoted string with an invalid escape sequence (e.g. '\q') is not a
    * lexer error. The lexer keeps it as one InvalidStringLiteral token, and the
    * parser reports it as a syntax error at that token while still building the
-   * parse tree past it.
+   * parse tree past it. A string that uses the SOQL LIKE escapes \_ or \% is
+   * kept as one LikeEscapeStringLiteral token, and is reported the same way
+   * unless it is the pattern of a LIKE comparison.
    */
   public static LexerAndParser createLexerAndParser(
     CharStream stream,

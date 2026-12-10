@@ -11,13 +11,21 @@
  3. The name of the author may not be used to endorse or promote products
     derived from this software without specific prior written permission.
  */
-import { ParserRuleContext } from "antlr4";
+import { ParserRuleContext, TerminalNode } from "antlr4";
+import ApexLexer from "../src/antlr/ApexLexer.js";
+import {
+  ApexParserBaseListener,
+  ApexParseTreeWalker,
+} from "../src/ApexParserFactory.js";
 import { createLexerAndParser, createParser } from "./SyntaxErrorCounter.js";
 
 // An invalid string literal is kept in the tree as an InvalidStringLiteral
-// token and reported once as a syntax error by the parser (#184).
+// token and reported once as a syntax error by the parser (#184). The
+// exception is the four query positions where the platform does no escape
+// checking when it compiles, where the token is accepted with no error (#193).
 
 const BAD = "'\\q'";
+const TRUNCATED = "'m\\u00'";
 
 function inClass(body: string): string {
   return `public class T {\n  ${body}\n  Integer after = 1;\n}`;
@@ -46,13 +54,6 @@ const cases: Case[] = [
     "compilationUnit",
   ],
   [
-    "SOQL DISTANCE unit",
-    inMethod(
-      `List<Account> a = [SELECT Id FROM Account WHERE DISTANCE(Loc__c, GEOLOCATION(1, 2), ${BAD}) < 10];`
-    ),
-    "compilationUnit",
-  ],
-  [
     "SOQL FORMULA",
     inMethod(
       `List<Account> a = [SELECT Id FROM Account WHERE FORMULA(${BAD}) = 1];`
@@ -64,21 +65,81 @@ const cases: Case[] = [
     `SELECT Id FROM Account SET OPTIONS (dataspace = ${BAD}, honorEmptyStrings = true)`,
     "query",
   ],
-  ...["DIVISION", "NETWORK", "PRICEBOOKID", "METADATA"].map((option): Case => [
+  ...["DIVISION", "PRICEBOOKID"].map((option): Case => [
     `SOSL WITH ${option}`,
     inMethod(
       `List<List<SObject>> r = [FIND 'x' IN ALL FIELDS RETURNING Account WITH ${option} = ${BAD}];`
     ),
     "compilationUnit",
   ]),
+];
+
+// The platform takes the string as written at these positions and compiles
+// the query, so the grammar reports nothing. The results are recorded in #193.
+const DISTANCE = (unit: string) =>
+  `DISTANCE(Loc__c, GEOLOCATION(1, 2), ${unit})`;
+
+const unchecked: [string, (literal: string) => string][] = [
+  [
+    "SOQL DISTANCE unit in WHERE",
+    literal =>
+      inMethod(
+        `List<Account> a = [SELECT Id FROM Account WHERE ${DISTANCE(literal)} < 10];`
+      ),
+  ],
+  [
+    "SOQL DISTANCE unit in the SELECT list",
+    literal =>
+      inMethod(
+        `List<Account> a = [SELECT Id, ${DISTANCE(literal)} d FROM Account];`
+      ),
+  ],
+  [
+    "SOQL DISTANCE unit in ORDER BY",
+    literal =>
+      inMethod(
+        `List<Account> a = [SELECT Id FROM Account ORDER BY ${DISTANCE(literal)}];`
+      ),
+  ],
+  [
+    "SOSL WITH METADATA",
+    literal =>
+      inMethod(
+        `List<List<SObject>> r = [FIND 'x' IN ALL FIELDS RETURNING Account WITH METADATA = ${literal}];`
+      ),
+  ],
+  [
+    "SOSL WITH NETWORK =",
+    literal =>
+      inMethod(
+        `List<List<SObject>> r = [FIND 'x' IN ALL FIELDS RETURNING Account WITH NETWORK = ${literal}];`
+      ),
+  ],
   [
     "SOSL WITH NETWORK IN",
-    inMethod(
-      `List<List<SObject>> r = [FIND 'x' IN ALL FIELDS RETURNING Account WITH NETWORK IN ('a', ${BAD})];`
-    ),
-    "compilationUnit",
+    literal =>
+      inMethod(
+        `List<List<SObject>> r = [FIND 'x' IN ALL FIELDS RETURNING Account WITH NETWORK IN ('a', ${literal})];`
+      ),
   ],
 ];
+
+const uncheckedCases: [string, string, string][] = unchecked.flatMap(
+  ([name, source]): [string, string, string][] => [
+    [`${name}, invalid escape`, source(BAD), BAD],
+    [`${name}, truncated unicode escape`, source(TRUNCATED), TRUNCATED],
+  ]
+);
+
+class InvalidStringCollector extends ApexParserBaseListener {
+  invalidStrings: string[] = [];
+
+  visitTerminal(node: TerminalNode): void {
+    if (node.symbol.type === ApexLexer.InvalidStringLiteral) {
+      this.invalidStrings.push(node.getText());
+    }
+  }
+}
 
 function positionOf(source: string, index: number): [number, number] {
   const before = source.substring(0, index);
@@ -112,6 +173,38 @@ test.each(cases)(
     ).toBe(source.replace(/\s+/g, ""));
   }
 );
+
+test.each(uncheckedCases)(
+  "Invalid string literal in %s is not reported",
+  (_name, source, literal) => {
+    const { context, errorCounter } = parse(source, "compilationUnit");
+
+    expect(errorCounter.errors).toEqual([]);
+
+    // The token keeps its type, so a consumer can still flag it.
+    const collector = new InvalidStringCollector();
+    ApexParseTreeWalker.DEFAULT.walk(collector, context);
+    expect(collector.invalidStrings).toEqual([literal]);
+
+    expect(
+      context
+        .getText()
+        .replace(/<EOF>$/, "")
+        .replace(/\s+/g, "")
+    ).toBe(source.replace(/\s+/g, ""));
+  }
+);
+
+test("An unchecked position does not hide an invalid literal elsewhere", () => {
+  const source = inMethod(
+    `List<Account> a = [SELECT Id FROM Account WHERE ${DISTANCE(TRUNCATED)} < 10 AND Name = ${BAD}];`
+  );
+  const { errorCounter } = parse(source, "compilationUnit");
+
+  expect(errorCounter.errors.map(e => [e.line, e.column])).toEqual([
+    positionOf(source, source.indexOf(BAD)),
+  ]);
+});
 
 test("Declaration after an invalid literal is kept", () => {
   const { parser, errorCounter } = createLexerAndParser(

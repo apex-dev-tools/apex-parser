@@ -26,16 +26,21 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.antlr.v4.runtime.ParserRuleContext;
+import org.antlr.v4.runtime.tree.ParseTreeWalker;
+import org.antlr.v4.runtime.tree.TerminalNode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 // An invalid string literal is kept in the tree as an InvalidStringLiteral
-// token and reported once as a syntax error by the parser (#184).
+// token and reported once as a syntax error by the parser (#184). The
+// exception is the four query positions where the platform does no escape
+// checking when it compiles, where the token is accepted with no error (#193).
 public class InvalidStringLiteralTest {
 
   private static final String BAD = "'\\q'";
+  private static final String TRUNCATED = "'m\\u00'";
 
   private static String inClass(String body) {
     return "public class T {\n  " + body + "\n  Integer after = 1;\n}";
@@ -68,15 +73,6 @@ public class InvalidStringLiteralTest {
           false
         ),
         Arguments.of(
-          "SOQL DISTANCE unit",
-          inMethod(
-            "List<Account> a = [SELECT Id FROM Account WHERE DISTANCE(Loc__c, GEOLOCATION(1, 2), " +
-              BAD +
-              ") < 10];"
-          ),
-          false
-        ),
-        Arguments.of(
           "SOQL FORMULA",
           inMethod(
             "List<Account> a = [SELECT Id FROM Account WHERE FORMULA(" +
@@ -91,24 +87,10 @@ public class InvalidStringLiteralTest {
             BAD +
             ", honorEmptyStrings = true)",
           true
-        ),
-        Arguments.of(
-          "SOSL WITH NETWORK IN",
-          inMethod(
-            "List<List<SObject>> r = [FIND 'x' IN ALL FIELDS RETURNING Account WITH NETWORK IN ('a', " +
-              BAD +
-              ")];"
-          ),
-          false
         )
       )
     );
-    for (String option : new String[] {
-      "DIVISION",
-      "NETWORK",
-      "PRICEBOOKID",
-      "METADATA",
-    }) {
+    for (String option : new String[] { "DIVISION", "PRICEBOOKID" }) {
       cases.add(
         Arguments.of(
           "SOSL WITH " + option,
@@ -124,6 +106,96 @@ public class InvalidStringLiteralTest {
       );
     }
     return cases.stream();
+  }
+
+  private static String distance(String unit) {
+    return "DISTANCE(Loc__c, GEOLOCATION(1, 2), " + unit + ")";
+  }
+
+  private static String sosl(String with) {
+    return inMethod(
+      "List<List<SObject>> r = [FIND 'x' IN ALL FIELDS RETURNING Account WITH " +
+        with +
+        "];"
+    );
+  }
+
+  // The platform takes the string as written at these positions and compiles
+  // the query, so the grammar reports nothing. The results are recorded in #193.
+  static Stream<Arguments> uncheckedCases() {
+    List<Arguments> cases = new ArrayList<>();
+    for (String literal : new String[] { BAD, TRUNCATED }) {
+      String kind = literal.equals(BAD)
+        ? ", invalid escape"
+        : ", truncated unicode escape";
+      cases.add(
+        Arguments.of(
+          "SOQL DISTANCE unit in WHERE" + kind,
+          inMethod(
+            "List<Account> a = [SELECT Id FROM Account WHERE " +
+              distance(literal) +
+              " < 10];"
+          ),
+          literal
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "SOQL DISTANCE unit in the SELECT list" + kind,
+          inMethod(
+            "List<Account> a = [SELECT Id, " +
+              distance(literal) +
+              " d FROM Account];"
+          ),
+          literal
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "SOQL DISTANCE unit in ORDER BY" + kind,
+          inMethod(
+            "List<Account> a = [SELECT Id FROM Account ORDER BY " +
+              distance(literal) +
+              "];"
+          ),
+          literal
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "SOSL WITH METADATA" + kind,
+          sosl("METADATA = " + literal),
+          literal
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "SOSL WITH NETWORK =" + kind,
+          sosl("NETWORK = " + literal),
+          literal
+        )
+      );
+      cases.add(
+        Arguments.of(
+          "SOSL WITH NETWORK IN" + kind,
+          sosl("NETWORK IN ('a', " + literal + ")"),
+          literal
+        )
+      );
+    }
+    return cases.stream();
+  }
+
+  static class InvalidStringCollector extends ApexParserBaseListener {
+
+    final List<String> invalidStrings = new ArrayList<>();
+
+    @Override
+    public void visitTerminal(TerminalNode node) {
+      if (node.getSymbol().getType() == ApexLexer.InvalidStringLiteral) {
+        invalidStrings.add(node.getText());
+      }
+    }
   }
 
   private static int[] positionOf(String source, int index) {
@@ -165,6 +237,52 @@ public class InvalidStringLiteralTest {
 
     // Every token, including those after the bad literal, is in the tree.
     assertEquals(stripped(source), stripped(context.getText()));
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("uncheckedCases")
+  void testInvalidStringLiteralIsNotReported(
+    String name,
+    String source,
+    String literal
+  ) {
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pairAndCounter =
+      createLexerAndParser(source);
+    ParserRuleContext context = pairAndCounter
+      .getKey()
+      .getParser()
+      .compilationUnit();
+
+    assertEquals(0, pairAndCounter.getValue().getNumErrors());
+
+    // The token keeps its type, so a consumer can still flag it.
+    InvalidStringCollector collector = new InvalidStringCollector();
+    ParseTreeWalker.DEFAULT.walk(collector, context);
+    assertEquals(Arrays.asList(literal), collector.invalidStrings);
+
+    assertEquals(stripped(source), stripped(context.getText()));
+  }
+
+  @Test
+  void testUncheckedPositionDoesNotHideInvalidLiteralElsewhere() {
+    String source = inMethod(
+      "List<Account> a = [SELECT Id FROM Account WHERE " +
+        distance(TRUNCATED) +
+        " < 10 AND Name = " +
+        BAD +
+        "];"
+    );
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pairAndCounter =
+      createLexerAndParser(source);
+    pairAndCounter.getKey().getParser().compilationUnit();
+    List<SyntaxErrorCounter.SyntaxError> errors = pairAndCounter
+      .getValue()
+      .getErrors();
+
+    assertEquals(1, errors.size());
+    int[] position = positionOf(source, source.indexOf(BAD));
+    assertEquals(position[0], errors.get(0).line);
+    assertEquals(position[1], errors.get(0).column);
   }
 
   @Test

@@ -11,9 +11,11 @@ private isStandaloneQuery(): boolean {
 
 /**
  * Reports a string token as a syntax error. That is an InvalidStringLiteral (a
- * single-quoted string with a bad escape) at any position, or a
- * LikeEscapeStringLiteral at a position where it is not valid. The token stays
- * in the tree so parsing can continue past it.
+ * single-quoted string with a bad escape) or a LikeEscapeStringLiteral at a
+ * position where it is not valid. The token stays in the tree so parsing can
+ * continue past it. Neither is reported as the DISTANCE unit or as a SOSL WITH
+ * METADATA or WITH NETWORK value, where the platform does no escape checking
+ * when it compiles, so those positions take the tokens with no action.
  */
 private reportInvalidString(token: Token): void {
     this.notifyErrorListeners(this.invalidStringMessage(token), token, undefined);

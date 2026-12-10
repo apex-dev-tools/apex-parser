@@ -45,6 +45,29 @@ private void reportMultilineStringInQuery(Token token) {
     notifyErrorListeners(token, "multiline string literal is not allowed in SOQL or SOSL", null);
 }
 
+/**
+ * Reports a LineBreakStringLiteral (a single-quoted string holding a raw CR or
+ * LF) used as an Apex string. The platform accepts the line break only in a
+ * SOQL or SOSL string value, and those positions take the token with no
+ * action. The token stays in the tree so parsing can continue past it.
+ */
+private void reportLineBreakString(Token token) {
+    notifyErrorListeners(token, "line breaks are not allowed in string literals", null);
+}
+
+/**
+ * Reports a raw CR or LF in the search string of a FIND '...' literal, which
+ * the platform rejects. The string is part of the FindLiteral token, so it is
+ * checked here. The token text starts with the bracket, the FIND keyword and
+ * white space, which can hold a line break, so only the text from the opening
+ * quote is checked.
+ */
+private void reportFindLineBreak(Token token) {
+    String text = token.getText();
+    int quote = text.indexOf('\'');
+    if (text.indexOf('\n', quote) >= 0 || text.indexOf('\r', quote) >= 0) reportLineBreakString(token);
+}
+
 private String invalidStringMessage(Token token) {
     return "invalid string literal " + token.getText();
 }

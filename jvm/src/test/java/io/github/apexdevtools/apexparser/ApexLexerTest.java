@@ -366,8 +366,8 @@ public class ApexLexerTest {
     CommonTokenStream tokens = new CommonTokenStream(valid.getKey());
     tokens.fill();
     assertEquals(0, valid.getValue().getNumErrors());
-    // Existing ordinary-string physical-newline policy.
-    assertEquals(ApexLexer.StringLiteral, tokens.get(0).getType());
+    // A raw line break makes the string a LineBreakStringLiteral (#191).
+    assertEquals(ApexLexer.LineBreakStringLiteral, tokens.get(0).getType());
     assertEquals(source, tokens.get(0).getText());
   }
 

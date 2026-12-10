@@ -107,7 +107,9 @@ export class ApexParserFactory {
    * parser reports it as a syntax error at that token while still building the
    * parse tree past it. A string that uses the SOQL LIKE escapes \_ or \% is
    * kept as one LikeEscapeStringLiteral token, and is reported the same way
-   * unless it is the pattern of a LIKE comparison.
+   * unless it is the pattern of a LIKE comparison. A string that holds a raw
+   * line break is kept as one LineBreakStringLiteral token, and is reported
+   * unless it is a SOQL or SOSL string value.
    */
   static createLexerAndParser(
     source: string,

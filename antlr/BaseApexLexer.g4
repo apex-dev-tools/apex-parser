@@ -358,6 +358,17 @@ StringLiteral
     :   '\'' StringCharacters? '\''
     ;
 
+// A single-line string that would be a StringLiteral except that it also uses
+// the SOQL LIKE wildcard escapes \_ and/or \%. These are legal only in the
+// pattern of a SOQL LIKE comparison, and the lexer cannot tell where a string
+// appears, so the token is named for its content and the parser decides by
+// position. It allows a raw line break, as StringLiteral does.
+// Declared after StringLiteral and before InvalidStringLiteral: all three can
+// match the same span, and the first declared wins.
+LikeEscapeStringLiteral
+    :   '\'' ( StringCharacter | LikeEscapeSequence )* '\''
+    ;
+
 // Retain malformed single-line string literals as parser-owned tokens so
 // consumers can report the lexical error without losing the surrounding tree.
 // StringLiteral remains first: valid escapes therefore retain their existing
@@ -383,6 +394,12 @@ fragment
 EscapeSequence
     :   '\\' [btnfrs"'\\]
     |   '\\u' HexCharacter HexCharacter HexCharacter HexCharacter
+    ;
+
+// SOQL LIKE wildcard escapes. Not part of EscapeSequence: see LikeEscapeStringLiteral.
+fragment
+LikeEscapeSequence
+    :   '\\' [_%]
     ;
 
 // §3.10.7 The Null Literal

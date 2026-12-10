@@ -10,13 +10,25 @@ private isStandaloneQuery(): boolean {
 }
 
 /**
- * Reports an InvalidStringLiteral token (a single-quoted string with a bad
- * escape) as a syntax error. The token stays in the tree so parsing can
- * continue past it. All string positions route through here, so escape
- * policies that depend on context (inline SOQL vs Apex) can be decided here.
+ * Reports a string token as a syntax error. That is an InvalidStringLiteral (a
+ * single-quoted string with a bad escape) at any position, or a
+ * LikeEscapeStringLiteral at a position where it is not valid. The token stays
+ * in the tree so parsing can continue past it.
  */
 private reportInvalidString(token: Token): void {
     this.notifyErrorListeners(this.invalidStringMessage(token), token, undefined);
+}
+
+/**
+ * A LikeEscapeStringLiteral (a string using \_ or \%) in a SOQL value is valid
+ * only as the pattern of a LIKE comparison, so it is reported unless the token
+ * before it is LIKE. LT(-1) is the literal itself, already consumed when this
+ * action runs, and LT(-2) is the on-channel token before it.
+ */
+private reportLikeEscapeString(token: Token): void {
+    const previous = this._input.LT(-2);
+    if (previous != null && previous.type === ApexParser.LIKE) return;
+    this.reportInvalidString(token);
 }
 
 private invalidStringMessage(token: Token): string {

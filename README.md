@@ -116,6 +116,16 @@ A single-quoted string with an invalid escape sequence, such as `'\q'` or `'\u00
 
 At these positions `StringLiteral()` returns null for an invalid literal; the token text is available from `InvalidStringLiteral()`. Consumers that read string values from the tree (for example `LiteralContext`, `WhenLiteralContext`, SOQL `ValueContext` and SOSL `WITH` clauses) need to handle both.
 
+### SOQL LIKE escape string literals
+
+A single-quoted string that uses the SOQL `LIKE` wildcard escapes `\_` or `\%`, and is otherwise valid, is lexed as one `LikeEscapeStringLiteral` token. Salesforce accepts these escapes only in the pattern of a `LIKE` comparison, and the lexer cannot tell where a string appears, so the token is named for what the string contains and the parser decides by position.
+
+- As the value directly after `LIKE`, for example `WHERE Name LIKE 'a\_b%'`, it is accepted with no error.
+- At the other Apex, SOQL and SOSL string positions it is reported in the same way as an invalid string literal, with one syntax error at the literal and the parse tree kept. Salesforce rejects it at these positions too.
+- The `DISTANCE` unit and the SOSL `WITH METADATA` and `WITH NETWORK` values are the exception. Salesforce does no escape checking there when it compiles, so the token is accepted with no error.
+
+`StringLiteral()` returns null for these strings; the token text is available from `LikeEscapeStringLiteral()`. A consumer that reads `LIKE` patterns from a SOQL `ValueContext` needs to check both. A string that also holds an invalid escape, such as `'a\q\_b'`, is an `InvalidStringLiteral`.
+
 ### Multiline string source text
 
 Triple-quoted multiline literals require LF or CRLF immediately after the opening

@@ -33,6 +33,16 @@ private void reportLikeEscapeString(Token token) {
     reportInvalidString(token);
 }
 
+/**
+ * Reports a MultilineStringLiteral used as a SOQL or SOSL string value. The
+ * platform accepts a multiline literal only as an Apex expression, which in a
+ * query means inside a bind. The token stays in the tree so parsing can
+ * continue past it.
+ */
+private void reportMultilineStringInQuery(Token token) {
+    notifyErrorListeners(token, "multiline string literal is not allowed in SOQL or SOSL", null);
+}
+
 private String invalidStringMessage(Token token) {
     return "invalid string literal " + token.getText();
 }

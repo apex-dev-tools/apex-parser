@@ -142,6 +142,13 @@ Continuations are specific to multiline literals. Both ordinary and multiline
 literals accept the platform-supported `\s` and `\S` space escapes. Bare CR remains accepted in the body, but a bare-CR opening is rejected
 to match Salesforce; this narrows the previously accepted opening syntax.
 
+Salesforce does not accept a multiline literal as a SOQL or SOSL string value. At
+those positions (a comparison value in a SOQL or SOSL condition, the `DISTANCE` unit, and the SOSL `WITH DIVISION`,
+`WITH NETWORK`, `WITH PRICEBOOKID` and `WITH METADATA` values) the token stays in
+the parse tree and the parser reports one syntax error at it,
+`multiline string literal is not allowed in SOQL or SOSL`. Inside a bind, such as
+`WHERE Name = :('''...''')`, the literal is an Apex expression and is accepted.
+
 ### SOSL FIND quoting
 
 SOSL FIND uses ' as a quoting character when embedded in Apex, in the API braces are used:

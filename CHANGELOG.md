@@ -20,6 +20,9 @@
   - A single-quoted string that uses these escapes, and is otherwise valid, is a new `LikeEscapeStringLiteral` token. It is accepted with no error as the value directly after `LIKE`, and reported as an invalid string literal at the other string positions, where Salesforce also rejects it
   - For these strings `StringLiteral()` returns null; the text is available from `LikeEscapeStringLiteral()`
   - Numeric token type IDs after the new lexer rule have shifted
+- **(SOURCE BREAKING)** Report a multiline string literal used as a SOQL or SOSL string value, matching Salesforce ([#192](https://github.com/apex-dev-tools/apex-parser/issues/192))
+  - The token stays in the parse tree and the parser reports one syntax error at it, `multiline string literal is not allowed in SOQL or SOSL`. These queries previously parsed with no error
+  - A multiline literal inside a bind, in an Apex expression or as a `switch` `when` value is unaffected
 
 ## 5.3.0 - 2026-10-16
 

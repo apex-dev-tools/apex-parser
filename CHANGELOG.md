@@ -16,6 +16,7 @@
   - At those positions `StringLiteral()` can return null; the text is available from `InvalidStringLiteral()`
   - Numeric token type IDs after the new lexer rule have shifted. Consumers that switch on `StringLiteral`, or that inline or persist token IDs, need updating
 - Report invalid string literals as syntax errors again, through the parser's error listener at the offending token, while keeping the parse tree past the bad literal ([#185](https://github.com/apex-dev-tools/apex-parser/pull/185), fixes [#184](https://github.com/apex-dev-tools/apex-parser/issues/184))
+  - Not reported as the `DISTANCE` unit or as a SOSL `WITH METADATA` or `WITH NETWORK` value. Salesforce does no escape checking at these positions when it compiles a query, so the token is accepted with no error and stays in the tree as an `InvalidStringLiteral` ([#193](https://github.com/apex-dev-tools/apex-parser/issues/193))
 - **(BREAKING)** Accept the SOQL `LIKE` wildcard escapes `\_` and `\%` in the pattern of a `LIKE` comparison, matching Salesforce ([#182](https://github.com/apex-dev-tools/apex-parser/issues/182))
   - A single-quoted string that uses these escapes, and is otherwise valid, is a new `LikeEscapeStringLiteral` token. It is accepted with no error as the value directly after `LIKE`, and reported as an invalid string literal at the other string positions, where Salesforce also rejects it
   - For these strings `StringLiteral()` returns null; the text is available from `LikeEscapeStringLiteral()`

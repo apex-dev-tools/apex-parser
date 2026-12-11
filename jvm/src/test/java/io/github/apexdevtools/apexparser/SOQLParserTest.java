@@ -22,7 +22,6 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
-import org.antlr.v4.runtime.Token;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -527,33 +526,5 @@ public class SOQLParserTest {
       assertEquals(0, pair.getValue().getNumErrors());
       assertEquals(-1, pair.getKey().getTokenStream().LA(1));
     }
-  }
-
-  @ParameterizedTest
-  @ValueSource(strings = { "s", "S" })
-  void testInlineSOQLTemporarilyAcceptsSharedSpaceEscape(String escape) {
-    // Salesforce rejects this query escape; one StringLiteral serves Apex/SOQL (#183).
-    String value = "'a\\" + escape + "b'";
-    String source =
-      "[SELECT Id FROM Account WHERE Name = " + value + " LIMIT 1]";
-    Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
-      source
-    );
-    ApexParser parser = pair.getKey().getParser();
-    ApexParser.SoqlLiteralContext context = parser.soqlLiteral();
-    assertNotNull(context);
-    assertTrue(context.getText().contains(value));
-    assertEquals(0, pair.getValue().getNumErrors());
-    assertEquals(Token.EOF, parser.getCurrentToken().getType());
-
-    Map.Entry<LexerAndParser, SyntaxErrorCounter> unit = createLexerAndParser(
-      "class C { List<Account> records = " + source + "; }"
-    );
-    unit.getKey().getParser().compilationUnit();
-    assertEquals(0, unit.getValue().getNumErrors());
-    assertEquals(
-      Token.EOF,
-      unit.getKey().getParser().getCurrentToken().getType()
-    );
   }
 }

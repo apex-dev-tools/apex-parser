@@ -72,7 +72,9 @@ public final class ApexParserFactory {
    * kept as one LikeEscapeStringLiteral token, and is reported the same way
    * unless it is the pattern of a LIKE comparison. A string that holds a raw
    * line break is kept as one LineBreakStringLiteral token, and is reported
-   * unless it is a SOQL or SOSL string value.
+   * unless it is a SOQL or SOSL string value. A string that uses the space
+   * escape is a StringLiteral, and is reported where it is a SOQL or SOSL
+   * string value.
    */
   public static LexerAndParser createLexerAndParser(
     CharStream stream,

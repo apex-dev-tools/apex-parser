@@ -21,6 +21,10 @@
   - A single-quoted string that uses these escapes, and is otherwise valid, is a new `LikeEscapeStringLiteral` token. It is accepted with no error as the value directly after `LIKE`, and reported as an invalid string literal at the other string positions, where Salesforce also rejects it
   - For these strings `StringLiteral()` returns null; the text is available from `LikeEscapeStringLiteral()`
   - Numeric token type IDs after the new lexer rule have shifted
+- **(BREAKING)** Report a raw line break in an Apex string literal, matching Salesforce ([#191](https://github.com/apex-dev-tools/apex-parser/issues/191))
+  - A single-quoted string that holds a raw CR or LF is a new `LineBreakStringLiteral` token. As an Apex string, and in the search string of a `FIND '...'` literal, the parser reports one syntax error at it, `line breaks are not allowed in string literals`, and keeps the parse tree. These strings previously parsed with no error
+  - As a SOQL or SOSL string value it is accepted with no error, as Salesforce accepts a raw line break there. For these strings `StringLiteral()` returns null; the text is available from `LineBreakStringLiteral()`
+  - Numeric token type IDs after the new lexer rule have shifted
 - **(SOURCE BREAKING)** Report a multiline string literal used as a SOQL or SOSL string value, matching Salesforce ([#192](https://github.com/apex-dev-tools/apex-parser/issues/192))
   - The token stays in the parse tree and the parser reports one syntax error at it, `multiline string literal is not allowed in SOQL or SOSL`. These queries previously parsed with no error
   - A multiline literal inside a bind, in an Apex expression or as a `switch` `when` value is unaffected

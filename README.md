@@ -128,6 +128,18 @@ A single-quoted string that uses the SOQL `LIKE` wildcard escapes `\_` or `\%`, 
 
 `StringLiteral()` returns null for these strings; the token text is available from `LikeEscapeStringLiteral()`. A consumer that reads `LIKE` patterns from a SOQL `ValueContext` needs to check both. A string that also holds an invalid escape, such as `'a\q\_b'`, is an `InvalidStringLiteral`.
 
+### Line break string literals
+
+A single-quoted string that holds a raw CR or LF, and is otherwise valid, is lexed as one `LineBreakStringLiteral` token. Salesforce accepts a raw line break in a SOQL or SOSL string value and rejects it in an Apex string. The lexer cannot tell where a string appears, so as with `LikeEscapeStringLiteral` the token is named for what the string contains and the parser decides by position.
+
+- As a SOQL or SOSL string value, for example a `WHERE` comparison value, it is accepted with no error.
+- As an Apex string, which includes a `switch` `when` value, an annotation value and a string inside a query bind, the token stays in the parse tree and the parser reports one syntax error at it, `line breaks are not allowed in string literals`.
+- The search string of a `FIND '...'` literal is part of the `FindLiteral` token. Salesforce rejects a raw line break there, and the parser reports the same error at that token.
+
+This leaves `StringLiteral` as a string that Salesforce accepts in Apex. For a string with a raw line break `StringLiteral()` returns null and the token text is available from `LineBreakStringLiteral()`, so a consumer that reads string values from a SOQL `ValueContext` or a SOSL `WITH` clause needs to check both. A string that holds a line break and a `LIKE` escape is a `LikeEscapeStringLiteral`. Only CR and LF count as a line break here. Salesforce treats the other Unicode line terminators as ordinary characters in a string.
+
+This token is unrelated to the triple-quoted `MultilineStringLiteral` described next.
+
 ### Multiline string source text
 
 Triple-quoted multiline literals require LF or CRLF immediately after the opening

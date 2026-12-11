@@ -283,8 +283,9 @@ test.each(["\n", "\r\n", "\r"])(
     expect(lex("'hello \\" + newline + "world'").errors).toBeGreaterThan(0);
     const source = "'hello \\\\" + newline + "world'";
     const { tokens, errors } = lex(source);
-    expect(errors).toBe(0); // Existing ordinary-string physical-newline policy.
-    expect(tokens.tokens[0].type).toBe(ApexLexer.StringLiteral);
+    // A raw line break makes the string a LineBreakStringLiteral (#191).
+    expect(errors).toBe(0);
+    expect(tokens.tokens[0].type).toBe(ApexLexer.LineBreakStringLiteral);
     expect(tokens.tokens[0].text).toBe(source);
   }
 );

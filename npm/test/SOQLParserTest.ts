@@ -484,26 +484,3 @@ test.each([
     }
   }
 );
-
-test.each(["s", "S"])(
-  "Inline SOQL temporarily accepts shared space escape %s (#183)",
-  escape => {
-    // Salesforce rejects this query escape; one StringLiteral serves Apex/SOQL.
-    const value = "'a\\" + escape + "b'";
-    const source =
-      "[SELECT Id FROM Account WHERE Name = " + value + " LIMIT 1]";
-    const { parser, errorCounter } = createLexerAndParser(source);
-    const context = parser.soqlLiteral();
-    expect(context).toBeInstanceOf(SoqlLiteralContext);
-    expect(context.getText()).toContain(value);
-    expect(errorCounter.getNumErrors()).toBe(0);
-    expect(parser.getCurrentToken().type).toBe(-1);
-
-    const unit = createLexerAndParser(
-      "class C { List<Account> records = " + source + "; }"
-    );
-    unit.parser.compilationUnit();
-    expect(unit.errorCounter.getNumErrors()).toBe(0);
-    expect(unit.parser.getCurrentToken().type).toBe(-1);
-  }
-);

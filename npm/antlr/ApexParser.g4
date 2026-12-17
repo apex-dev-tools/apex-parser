@@ -25,12 +25,42 @@ private reportInvalidString(token: Token): void {
  * A LikeEscapeStringLiteral (a string using \_ or \%) in a SOQL value is valid
  * only as the pattern of a LIKE comparison, so it is reported unless the token
  * before it is LIKE. LT(-1) is the literal itself, already consumed when this
- * action runs, and LT(-2) is the on-channel token before it.
+ * action runs, and LT(-2) is the on-channel token before it. A LIKE pattern is
+ * still a query string value, so it is checked for the space escape.
  */
 private reportLikeEscapeString(token: Token): void {
     const previous = this._input.LT(-2);
-    if (previous != null && previous.type === ApexParser.LIKE) return;
+    if (previous != null && previous.type === ApexParser.LIKE) {
+        this.reportSpaceEscape(token);
+        return;
+    }
     this.reportInvalidString(token);
+}
+
+/**
+ * Reports a string token that uses the space escape (backslash s) as a SOQL or
+ * SOSL string value. The escape is valid in an Apex string, so the lexer takes
+ * it in a StringLiteral, but the platform rejects it where it checks the
+ * escapes of a query string. Positions the platform does not check take the
+ * token with no action.
+ */
+private reportSpaceEscape(token: Token): void {
+    if (this.hasSpaceEscape(token.text)) this.reportInvalidString(token);
+}
+
+/**
+ * True if the text of a string token holds the space escape. A backslash
+ * always starts an escape in these tokens, so the character after one is
+ * skipped, which keeps an escaped backslash followed by s from matching.
+ */
+private hasSpaceEscape(text: string): boolean {
+    for (let i = 0; i < text.length - 1; i++) {
+        if (text.charAt(i) !== "\\") continue;
+        const escaped = text.charAt(i + 1);
+        if (escaped === "s" || escaped === "S") return true;
+        i++;
+    }
+    return false;
 }
 
 /**

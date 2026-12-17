@@ -8,6 +8,7 @@
   string decoding and newline suppression are not performed.
 - Accept `\s` and `\S` space escapes in ordinary and multiline strings, including
   end-of-line space preservation in multiline literals.
+  - As a SOQL or SOSL string value the escape is reported as an invalid string literal, matching Salesforce. The token stays in the parse tree as a `StringLiteral` ([#183](https://github.com/apex-dev-tools/apex-parser/issues/183))
 - **(SOURCE BREAKING)** Require LF or CRLF immediately after opening triple quotes, matching Salesforce.
   Bare-CR openings previously accepted by the parser are now rejected. Bare CR
   within multiline bodies and continuations remains supported. This acceptance

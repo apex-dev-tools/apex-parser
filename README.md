@@ -128,6 +128,12 @@ A single-quoted string that uses the SOQL `LIKE` wildcard escapes `\_` or `\%`, 
 
 `StringLiteral()` returns null for these strings; the token text is available from `LikeEscapeStringLiteral()`. A consumer that reads `LIKE` patterns from a SOQL `ValueContext` needs to check both. A string that also holds an invalid escape, such as `'a\q\_b'`, is an `InvalidStringLiteral`.
 
+### Space escapes in SOQL and SOSL
+
+The `\s` and `\S` space escapes are valid in an Apex string, so a string that uses them is a `StringLiteral`. Salesforce rejects them where it checks the escapes of a SOQL or SOSL string value. The parser follows this at a comparison value in a `WHERE` or `HAVING` condition, including a `LIKE` pattern, at `FORMULA`, at the `SET OPTIONS` `dataspace` value, and at the SOSL `WITH DIVISION` and `WITH PRICEBOOKID` values. At those positions the token stays in the parse tree and the parser reports one syntax error at it, in the same way as an invalid string literal. The token type does not change, so `StringLiteral()` still returns it.
+
+Inside a bind, such as `WHERE Name = :('a\sb')`, the string is an Apex expression and is accepted. The `DISTANCE` unit and the SOSL `WITH METADATA` and `WITH NETWORK` values are not checked, as described under invalid string literals.
+
 ### Line break string literals
 
 A single-quoted string that holds a raw CR or LF, and is otherwise valid, is lexed as one `LineBreakStringLiteral` token. Salesforce accepts a raw line break in a SOQL or SOSL string value and rejects it in an Apex string. The lexer cannot tell where a string appears, so as with `LikeEscapeStringLiteral` the token is named for what the string contains and the parser decides by position.

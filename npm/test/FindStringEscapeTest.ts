@@ -205,14 +205,43 @@ test("FIND string with a rejected escape is one FindLiteral token", () => {
   expect(tokens[0].text).toEqual(`[FIND 'ac${BS}?me'`);
 });
 
-// The brace form is the separate FindLiteralAlt token, which still takes a
-// backslash before a reserved character.
-test("Brace form escapes are unchanged", () => {
+// The brace form is the API format and the separate FindLiteralAlt token. The
+// REST search endpoint and Search.query accept a backslash before a reserved
+// character there and reject the Apex escapes, the reverse of the quote form.
+function parseAlt(term: string) {
+  const opening = `[FIND {${term}}`;
   const { parser, errorCounter } = createLexerAndParser(
-    `[FIND {ac${BS}?me} IN ALL FIELDS RETURNING Account]`
+    `${opening} IN ALL FIELDS RETURNING Account(Id) LIMIT 1]`
   );
   const context = parser.soslLiteralAlt();
+  return { opening, context, errors: errorCounter.errors };
+}
 
-  expect(errorCounter.errors).toEqual([]);
-  expect(context.FindLiteralAlt().getText()).toEqual(`[FIND {ac${BS}?me}`);
+const BRACE_ACCEPTED: [string, string][] = [
+  ...[...RESERVED, '"', "'", BS].map((c): [string, string] => [
+    `backslash before ${c}`,
+    `ac${BS}${c}me`,
+  ]),
+  ["no escape", "acme"],
+  ["reserved character with no backslash", "ac?me"],
+  ["raw line break", "ac\nme"],
+];
+
+test.each(BRACE_ACCEPTED)("Brace form accepted: %s", (_name, term) => {
+  const { opening, context, errors } = parseAlt(term);
+
+  expect(errors).toEqual([]);
+  expect(context.FindLiteralAlt().getText()).toEqual(opening);
+});
+
+const BRACE_REJECTED: [string, string][] = [
+  ["newline escape", `ac${BS}nme`],
+  ["unknown escape", `ac${BS}qme`],
+  ["space escape", `ac${BS}sme`],
+];
+
+test.each(BRACE_REJECTED)("Brace form rejected: %s", (_name, term) => {
+  const { errors } = parseAlt(term);
+
+  expect(errors.length).toBeGreaterThan(0);
 });

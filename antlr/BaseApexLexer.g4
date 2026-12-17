@@ -299,7 +299,9 @@ FindCharacterAlt
     |   FindEscapeSequence
     ;
 
-/* Used by the brace form only. The escapes the platform accepts there have not been probed. */
+/* Used by the brace form only, which is the API format. The search API and Search.query accept a
+   backslash before each of these characters there and reject the Apex escapes, the reverse of the
+   quote form. */
 fragment
 FindEscapeSequence
     :   '\\' [+\-&|!(){}^"~*?:'\\]

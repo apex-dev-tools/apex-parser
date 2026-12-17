@@ -18,6 +18,7 @@ import static io.github.apexdevtools.apexparser.SyntaxErrorCounter.createLexerAn
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.apexdevtools.apexparser.ApexParserFactory.LexerAndParser;
 import java.util.ArrayList;
@@ -42,6 +43,22 @@ import org.junit.jupiter.params.provider.MethodSource;
 public class FindStringEscapeTest {
 
   private static final String BS = "\\";
+  private static final List<String> RESERVED = Arrays.asList(
+    "?",
+    "-",
+    "+",
+    "&",
+    "|",
+    "!",
+    "(",
+    ")",
+    "{",
+    "}",
+    "^",
+    "~",
+    "*",
+    ":"
+  );
   private static final String TAIL =
     " IN ALL FIELDS RETURNING Account LIMIT 1]";
 
@@ -162,22 +179,9 @@ public class FindStringEscapeTest {
   }
 
   static Stream<Arguments> rejected() {
-    Stream<Arguments> reserved = Stream.of(
-      "?",
-      "-",
-      "+",
-      "&",
-      "|",
-      "!",
-      "(",
-      ")",
-      "{",
-      "}",
-      "^",
-      "~",
-      "*",
-      ":"
-    ).map(c -> Arguments.of("reserved character " + c, "ac" + BS + c + "me"));
+    Stream<Arguments> reserved = RESERVED.stream().map(c ->
+      Arguments.of("reserved character " + c, "ac" + BS + c + "me")
+    );
     Stream<Arguments> others = Stream.of(
       Arguments.of("unknown escape", "ac" + BS + "qme"),
       Arguments.of("space escape", "ac" + BS + "sme"),
@@ -287,20 +291,60 @@ public class FindStringEscapeTest {
     assertEquals(opening, tokens.get(0).getText());
   }
 
-  // The brace form is the separate FindLiteralAlt token, which still takes a
-  // backslash before a reserved character.
-  @Test
-  void testBraceFormEscapesAreUnchanged() {
-    String opening = "[FIND {ac" + BS + "?me}";
-    Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
-      opening + " IN ALL FIELDS RETURNING Account]"
-    );
-    ApexParser.SoslLiteralAltContext context = pair
-      .getKey()
-      .getParser()
-      .soslLiteralAlt();
+  // The brace form is the API format and the separate FindLiteralAlt token. The
+  // REST search endpoint and Search.query accept a backslash before a reserved
+  // character there and reject the Apex escapes, the reverse of the quote form.
+  static class ParsedAlt {
 
-    assertEquals(0, pair.getValue().getNumErrors());
-    assertEquals(opening, context.FindLiteralAlt().getText());
+    final String opening;
+    final ApexParser.SoslLiteralAltContext context;
+    final int numErrors;
+
+    ParsedAlt(String term) {
+      opening = "[FIND {" + term + "}";
+      Map.Entry<LexerAndParser, SyntaxErrorCounter> pair = createLexerAndParser(
+        opening + " IN ALL FIELDS RETURNING Account(Id) LIMIT 1]"
+      );
+      context = pair.getKey().getParser().soslLiteralAlt();
+      numErrors = pair.getValue().getNumErrors();
+    }
+  }
+
+  static Stream<Arguments> braceAccepted() {
+    Stream<Arguments> escapes = Stream.concat(
+      RESERVED.stream(),
+      Stream.of("\"", "'", BS)
+    ).map(c -> Arguments.of("backslash before " + c, "ac" + BS + c + "me"));
+    Stream<Arguments> others = Stream.of(
+      Arguments.of("no escape", "acme"),
+      Arguments.of("reserved character with no backslash", "ac?me"),
+      Arguments.of("raw line break", "ac\nme")
+    );
+    return Stream.concat(escapes, others);
+  }
+
+  @ParameterizedTest(name = "Brace form accepted: {0}")
+  @MethodSource("braceAccepted")
+  void testBraceFormIsAccepted(String name, String term) {
+    ParsedAlt parsed = new ParsedAlt(term);
+
+    assertEquals(0, parsed.numErrors);
+    assertEquals(parsed.opening, parsed.context.FindLiteralAlt().getText());
+  }
+
+  static Stream<Arguments> braceRejected() {
+    return Stream.of(
+      Arguments.of("newline escape", "ac" + BS + "nme"),
+      Arguments.of("unknown escape", "ac" + BS + "qme"),
+      Arguments.of("space escape", "ac" + BS + "sme")
+    );
+  }
+
+  @ParameterizedTest(name = "Brace form rejected: {0}")
+  @MethodSource("braceRejected")
+  void testBraceFormIsRejected(String name, String term) {
+    ParsedAlt parsed = new ParsedAlt(term);
+
+    assertTrue(parsed.numErrors > 0);
   }
 }

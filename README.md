@@ -192,7 +192,7 @@ The search string of an inline `[FIND '...']` is part of the `FindLiteral` token
 
 The parser follows this. A `FindLiteral` is formed whatever escapes the string holds, and the parser reports one syntax error at the token, `invalid string literal <text>` for a rejected escape or `line breaks are not allowed in string literals` for a raw CR or LF. The clauses after the string are parsed as normal. White space between `FIND` and the string is optional. A comment there is rejected by Salesforce and is a syntax error here too.
 
-The brace form described next is a separate token, `FindLiteralAlt`, and its escapes are not checked.
+The brace form described next is a separate token, `FindLiteralAlt`, with the opposite rule. There a backslash before a SOSL reserved character is accepted and the Apex escapes are not, which is what the search API does.
 
 ### SOSL FIND quoting
 

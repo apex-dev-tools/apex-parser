@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **(SOURCE BREAKING)** Check the escapes in the search string of an inline `[FIND '...']` as Salesforce does ([#201](https://github.com/apex-dev-tools/apex-parser/issues/201))
+  - The Apex escapes, such as `\n` and `\u0041`, are now accepted in the search string. They were previously a syntax error, `missing ':'`
+  - A backslash before a SOSL reserved character, such as `\?` or `\-`, is now reported with `invalid string literal <text>`, as are the space escape and the `LIKE` escapes. Salesforce rejects all of these. The reserved character escapes previously parsed with no error
+  - A `FindLiteral` token is now formed whatever escapes the string holds, and one error is reported at it. The tree no longer holds a `boundExpression` in place of a search string with a rejected escape
+  - White space between `FIND` and the string is now optional, as in `[FIND'acme']`
+  - The brace form, `FindLiteralAlt`, is unchanged
 - Fix `ApexSyntaxError.message` being `undefined` in the npm package. The error thrown by `createParser(source, true)`, or by `ThrowingErrorListener`, now carries the syntax error text in `message`, in `String(error)` and in the first line of `stack`. `line` and `column` were already correct ([#207](https://github.com/apex-dev-tools/apex-parser/issues/207))
 - Add [Handling Parse Errors and String Literals](doc/ConsumerGuide.md), a guide for consumers on how to tell that a parse has failed and how to read the five string literal tokens from the tree. Read it before upgrading if your code calls `StringLiteral()` ([#202](https://github.com/apex-dev-tools/apex-parser/issues/202))
 - Accept multiline string line continuations, including spaces or tabs between the

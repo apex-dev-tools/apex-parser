@@ -896,7 +896,7 @@ soqlId
 
 // SOSL
 soslLiteral
-    : find=FindLiteral {this.reportFindLineBreak($find);} soslClauses RBRACK
+    : find=FindLiteral {this.reportFindString($find);} soslClauses RBRACK
     | LBRACK FIND boundExpression soslClauses RBRACK
     ;
 

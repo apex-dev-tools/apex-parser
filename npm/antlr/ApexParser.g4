@@ -84,15 +84,40 @@ private reportLineBreakString(token: Token): void {
 }
 
 /**
- * Reports a raw CR or LF in the search string of a FIND '...' literal, which
- * the platform rejects. The string is part of the FindLiteral token, so it is
- * checked here. The token text starts with the bracket, the FIND keyword and
- * white space, which can hold a line break, so only the text from the opening
- * quote is checked.
+ * Checks the search string of a FIND '...' literal, which is part of the
+ * FindLiteral token. The platform reads it as a query string value. It rejects
+ * a raw CR or LF, and it rejects any escape other than the Apex ones, which
+ * leaves out the space escape and a backslash before a SOSL reserved
+ * character. One error is reported, and a line break takes precedence as it
+ * does on the platform. The token text starts with the bracket, the FIND
+ * keyword and white space, which can hold a line break, so only the text from
+ * the opening quote is checked.
  */
-private reportFindLineBreak(token: Token): void {
+private reportFindString(token: Token): void {
     const text = token.text;
-    if (/[\r\n]/.test(text.substring(text.indexOf("'")))) this.reportLineBreakString(token);
+    const literal = text.substring(text.indexOf("'"));
+    if (/[\r\n]/.test(literal)) {
+        this.reportLineBreakString(token);
+    } else if (this.hasInvalidFindEscape(literal)) {
+        this.notifyErrorListeners("invalid string literal " + literal, token, undefined);
+    }
+}
+
+/**
+ * True if the search string of a FindLiteral, given from its opening quote,
+ * holds an escape the platform rejects. The lexer takes a backslash with any
+ * one character, so the character after a backslash is always part of the
+ * escape. The lexer is case insensitive, as the platform is here.
+ */
+private hasInvalidFindEscape(literal: string): boolean {
+    for (let i = 0; i < literal.length - 1; i++) {
+        if (literal.charAt(i) !== "\\") continue;
+        const escaped = literal.charAt(++i).toLowerCase();
+        if ("btnfr\"'\\".indexOf(escaped) >= 0) continue;
+        if (escaped === "u" && /^[0-9a-fA-F]{4}/.test(literal.substring(i + 1))) continue;
+        return true;
+    }
+    return false;
 }
 
 private invalidStringMessage(token: Token): string {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add [Handling Parse Errors and String Literals](doc/ConsumerGuide.md), a guide for consumers on how to tell that a parse has failed and how to read the five string literal tokens from the tree. Read it before upgrading if your code calls `StringLiteral()` ([#202](https://github.com/apex-dev-tools/apex-parser/issues/202))
 - Accept multiline string line continuations, including spaces or tabs between the
   backslash and LF, CRLF, bare CR, FF, VT, U+0085, U+2028, or U+2029 ([#175](https://github.com/apex-dev-tools/apex-parser/issues/175)).
   Raw token/parse-tree text and existing source positions are preserved; runtime
@@ -16,16 +17,19 @@
 - **(BREAKING)** Keep malformed single-quoted strings as a new `InvalidStringLiteral` token, accepted at every Apex, SOQL and SOSL string position ([#177](https://github.com/apex-dev-tools/apex-parser/pull/177))
   - At those positions `StringLiteral()` can return null; the text is available from `InvalidStringLiteral()`
   - Numeric token type IDs after the new lexer rule have shifted. Consumers that switch on `StringLiteral`, or that inline or persist token IDs, need updating
+  - See [Reading string literals](doc/ConsumerGuide.md#reading-string-literals) for how to handle this token alongside the other string tokens
 - Report invalid string literals as syntax errors again, through the parser's error listener at the offending token, while keeping the parse tree past the bad literal ([#185](https://github.com/apex-dev-tools/apex-parser/pull/185), fixes [#184](https://github.com/apex-dev-tools/apex-parser/issues/184))
   - Not reported as the `DISTANCE` unit or as a SOSL `WITH METADATA` or `WITH NETWORK` value. Salesforce does no escape checking at these positions when it compiles a query, so the token is accepted with no error and stays in the tree as an `InvalidStringLiteral` ([#193](https://github.com/apex-dev-tools/apex-parser/issues/193))
 - **(BREAKING)** Accept the SOQL `LIKE` wildcard escapes `\_` and `\%` in the pattern of a `LIKE` comparison, matching Salesforce ([#182](https://github.com/apex-dev-tools/apex-parser/issues/182))
   - A single-quoted string that uses these escapes, and is otherwise valid, is a new `LikeEscapeStringLiteral` token. It is accepted with no error as the value directly after `LIKE`, and reported as an invalid string literal at the other string positions, where Salesforce also rejects it
   - For these strings `StringLiteral()` returns null; the text is available from `LikeEscapeStringLiteral()`
   - Numeric token type IDs after the new lexer rule have shifted
+  - See [Reading string literals](doc/ConsumerGuide.md#reading-string-literals) for how to handle this token alongside the other string tokens
 - **(BREAKING)** Report a raw line break in an Apex string literal, matching Salesforce ([#191](https://github.com/apex-dev-tools/apex-parser/issues/191))
   - A single-quoted string that holds a raw CR or LF is a new `LineBreakStringLiteral` token. As an Apex string, and in the search string of a `FIND '...'` literal, the parser reports one syntax error at it, `line breaks are not allowed in string literals`, and keeps the parse tree. These strings previously parsed with no error
   - As a SOQL or SOSL string value it is accepted with no error, as Salesforce accepts a raw line break there. For these strings `StringLiteral()` returns null; the text is available from `LineBreakStringLiteral()`
   - Numeric token type IDs after the new lexer rule have shifted
+  - See [Reading string literals](doc/ConsumerGuide.md#reading-string-literals) for how to handle this token alongside the other string tokens
 - **(SOURCE BREAKING)** Report a multiline string literal used as a SOQL or SOSL string value, matching Salesforce ([#192](https://github.com/apex-dev-tools/apex-parser/issues/192))
   - The token stays in the parse tree and the parser reports one syntax error at it, `multiline string literal is not allowed in SOQL or SOSL`. These queries previously parsed with no error
   - A multiline literal inside a bind, in an Apex expression or as a `switch` `when` value is unaffected

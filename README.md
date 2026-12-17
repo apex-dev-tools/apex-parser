@@ -47,6 +47,11 @@ The browser bundle includes the parser APIs, but excludes Node-only file checkin
 
 ## Usage
 
+**Before relying on the parse tree, read [Handling Parse Errors and String Literals](doc/ConsumerGuide.md).** It has worked examples in TypeScript and Java for the two rules below.
+
+- A parse does not throw and always returns a tree. It has failed if an error listener received an error. `createParser` attaches no listener, so use `createLexerAndParser` with an `ApexErrorListener` and check what it received.
+- A string in the tree is one of five tokens, `StringLiteral`, `MultilineStringLiteral`, `LineBreakStringLiteral`, `LikeEscapeStringLiteral` or `InvalidStringLiteral`. `StringLiteral()` returning null does not mean there is no string, so check all five accessors. When no error was reported, whichever one is present is valid where it sits.
+
 `ApexParser` entry points to access tree:
 
 - `compilationUnit()`, a class file.
@@ -84,6 +89,8 @@ const listener = new Listener();
 ApexParseTreeWalker.DEFAULT.walk(listener, parser.compilationUnit());
 ```
 
+This example attaches no error listener, so it cannot tell whether the source was valid. See the next section.
+
 ### Capturing syntax errors
 
 Lexer errors are only reported to listeners attached to the lexer, while parser errors are only reported to listeners attached to the parser. To capture both from a single listener, use `createLexerAndParser`, which wires the listener to both:
@@ -110,6 +117,8 @@ LexerAndParser pair = ApexParserFactory.createLexerAndParser(
 pair.getParser().compilationUnit();
 ```
 
+The parse has failed if the listener received at least one error. The parser still returns a tree in that case. [Detecting a failed parse](doc/ConsumerGuide.md#detecting-a-failed-parse) has a listener that collects the errors, and lists the checks that miss some of them.
+
 ### Invalid string literals
 
 A single-quoted string with an invalid escape sequence, such as `'\q'` or `'\u00'`, is lexed as one `InvalidStringLiteral` token instead of failing in the lexer. The parser accepts it at every Apex, SOQL and SOSL string position, so the parse tree is kept past the bad literal, and reports one syntax error per invalid literal, at the literal's line and column, to the parser's error listeners.
@@ -117,6 +126,8 @@ A single-quoted string with an invalid escape sequence, such as `'\q'` or `'\u00
 At these positions `StringLiteral()` returns null for an invalid literal; the token text is available from `InvalidStringLiteral()`. Consumers that read string values from the tree (for example `LiteralContext`, `WhenLiteralContext`, SOQL `ValueContext` and SOSL `WITH` clauses) need to handle both.
 
 The syntax error is not reported for the `DISTANCE` unit or for the SOSL `WITH METADATA` and `WITH NETWORK` values. Salesforce takes the string as written at these positions and does no escape checking when it compiles the query, so the parser accepts the literal with no error. The token is still an `InvalidStringLiteral` in the tree, for a consumer that wants to flag it. No valid value at these positions contains a backslash, so such a query fails when it runs.
+
+[Reading string literals](doc/ConsumerGuide.md#reading-string-literals) shows how to read this token alongside the other string tokens.
 
 ### SOQL LIKE escape string literals
 
@@ -128,11 +139,15 @@ A single-quoted string that uses the SOQL `LIKE` wildcard escapes `\_` or `\%`, 
 
 `StringLiteral()` returns null for these strings; the token text is available from `LikeEscapeStringLiteral()`. A consumer that reads `LIKE` patterns from a SOQL `ValueContext` needs to check both. A string that also holds an invalid escape, such as `'a\q\_b'`, is an `InvalidStringLiteral`.
 
+[Reading string literals](doc/ConsumerGuide.md#reading-string-literals) has a helper that checks every string accessor in one call.
+
 ### Space escapes in SOQL and SOSL
 
 The `\s` and `\S` space escapes are valid in an Apex string, so a string that uses them is a `StringLiteral`. Salesforce rejects them where it checks the escapes of a SOQL or SOSL string value. The parser follows this at a comparison value in a `WHERE` or `HAVING` condition, including a `LIKE` pattern, at `FORMULA`, at the `SET OPTIONS` `dataspace` value, and at the SOSL `WITH DIVISION` and `WITH PRICEBOOKID` values. At those positions the token stays in the parse tree and the parser reports one syntax error at it, in the same way as an invalid string literal. The token type does not change, so `StringLiteral()` still returns it.
 
 Inside a bind, such as `WHERE Name = :('a\sb')`, the string is an Apex expression and is accepted. The `DISTANCE` unit and the SOSL `WITH METADATA` and `WITH NETWORK` values are not checked, as described under invalid string literals.
+
+Because the token type does not change here, the error is the only sign that the string was rejected. See [Carrying on after errors](doc/ConsumerGuide.md#carrying-on-after-errors).
 
 ### Line break string literals
 
@@ -144,7 +159,7 @@ A single-quoted string that holds a raw CR or LF, and is otherwise valid, is lex
 
 This leaves `StringLiteral` as a string that Salesforce accepts in Apex. For a string with a raw line break `StringLiteral()` returns null and the token text is available from `LineBreakStringLiteral()`, so a consumer that reads string values from a SOQL `ValueContext` or a SOSL `WITH` clause needs to check both. A string that holds a line break and a `LIKE` escape is a `LikeEscapeStringLiteral`. Only CR and LF count as a line break here. Salesforce treats the other Unicode line terminators as ordinary characters in a string.
 
-This token is unrelated to the triple-quoted `MultilineStringLiteral` described next.
+This token is unrelated to the triple-quoted `MultilineStringLiteral` described next. [Reading string literals](doc/ConsumerGuide.md#reading-string-literals) has a table of all five string tokens and where each is valid.
 
 ### Multiline string source text
 
@@ -168,6 +183,8 @@ those positions (a comparison value in a SOQL or SOSL condition, the `DISTANCE` 
 the parse tree and the parser reports one syntax error at it,
 `multiline string literal is not allowed in SOQL or SOSL`. Inside a bind, such as
 `WHERE Name = :('''...''')`, the literal is an Apex expression and is accepted.
+
+[Reading string literals](doc/ConsumerGuide.md#reading-string-literals) lists the contexts that carry `MultilineStringLiteral()`.
 
 ### SOSL FIND quoting
 

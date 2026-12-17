@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix `ApexSyntaxError.message` being `undefined` in the npm package. The error thrown by `createParser(source, true)`, or by `ThrowingErrorListener`, now carries the syntax error text in `message`, in `String(error)` and in the first line of `stack`. `line` and `column` were already correct ([#207](https://github.com/apex-dev-tools/apex-parser/issues/207))
 - Add [Handling Parse Errors and String Literals](doc/ConsumerGuide.md), a guide for consumers on how to tell that a parse has failed and how to read the five string literal tokens from the tree. Read it before upgrading if your code calls `StringLiteral()` ([#202](https://github.com/apex-dev-tools/apex-parser/issues/202))
 - Accept multiline string line continuations, including spaces or tabs between the
   backslash and LF, CRLF, bare CR, FF, VT, U+0085, U+2028, or U+2029 ([#175](https://github.com/apex-dev-tools/apex-parser/issues/175)).

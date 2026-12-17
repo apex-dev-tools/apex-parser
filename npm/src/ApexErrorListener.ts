@@ -54,9 +54,10 @@ export abstract class ApexErrorListener extends ErrorListener<Token | number> {
 }
 
 export class ApexSyntaxError extends Error {
+  // `message` is inherited from Error. Do not redeclare it here, a class field
+  // is initialised after super() returns and would reset it to undefined.
   line: number;
   column: number;
-  message!: string;
 
   constructor(line: number, column: number, message: string) {
     super(message);

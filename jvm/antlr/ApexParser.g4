@@ -86,16 +86,49 @@ private void reportLineBreakString(Token token) {
 }
 
 /**
- * Reports a raw CR or LF in the search string of a FIND '...' literal, which
- * the platform rejects. The string is part of the FindLiteral token, so it is
- * checked here. The token text starts with the bracket, the FIND keyword and
- * white space, which can hold a line break, so only the text from the opening
- * quote is checked.
+ * Checks the search string of a FIND '...' literal, which is part of the
+ * FindLiteral token. The platform reads it as a query string value. It rejects
+ * a raw CR or LF, and it rejects any escape other than the Apex ones, which
+ * leaves out the space escape and a backslash before a SOSL reserved
+ * character. One error is reported, and a line break takes precedence as it
+ * does on the platform. The token text starts with the bracket, the FIND
+ * keyword and white space, which can hold a line break, so only the text from
+ * the opening quote is checked.
  */
-private void reportFindLineBreak(Token token) {
+private void reportFindString(Token token) {
     String text = token.getText();
-    int quote = text.indexOf('\'');
-    if (text.indexOf('\n', quote) >= 0 || text.indexOf('\r', quote) >= 0) reportLineBreakString(token);
+    String literal = text.substring(text.indexOf('\''));
+    if (literal.indexOf('\n') >= 0 || literal.indexOf('\r') >= 0) {
+        reportLineBreakString(token);
+    } else if (hasInvalidFindEscape(literal)) {
+        notifyErrorListeners(token, "invalid string literal " + literal, null);
+    }
+}
+
+/**
+ * True if the search string of a FindLiteral, given from its opening quote,
+ * holds an escape the platform rejects. The lexer takes a backslash with any
+ * one character, so the character after a backslash is always part of the
+ * escape. The lexer is case insensitive, as the platform is here.
+ */
+private boolean hasInvalidFindEscape(String literal) {
+    for (int i = 0; i < literal.length() - 1; i++) {
+        if (literal.charAt(i) != '\\') continue;
+        char escaped = Character.toLowerCase(literal.charAt(++i));
+        if ("btnfr\"'\\".indexOf(escaped) >= 0) continue;
+        if (escaped == 'u' && isHex4(literal, i + 1)) continue;
+        return true;
+    }
+    return false;
+}
+
+private boolean isHex4(String text, int from) {
+    if (from + 4 > text.length()) return false;
+    for (int i = from; i < from + 4; i++) {
+        char c = Character.toLowerCase(text.charAt(i));
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return true;
 }
 
 private String invalidStringMessage(Token token) {

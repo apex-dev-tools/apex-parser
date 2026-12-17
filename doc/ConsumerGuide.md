@@ -219,7 +219,7 @@ These are the contexts that carry the string accessors.
 
 The `DISTANCE` unit and the `WITH METADATA` and `WITH NETWORK` values are not escape checked, because Salesforce does not check them when it compiles the query. An `InvalidStringLiteral` or a `LikeEscapeStringLiteral` can sit there with no error reported. Such a query compiles and then fails when it runs, so a tool that wants to flag it needs to look at the token type at these positions.
 
-The search string of `[FIND '...' ...]` is not one of the five tokens. It is part of the `FindLiteral` token, whose text starts at the `[`, and is read from `SoslLiteralContext.FindLiteral()`. Its escape handling does not match Salesforce yet, see [#201](https://github.com/apex-dev-tools/apex-parser/issues/201).
+The search string of `[FIND '...' ...]` is not one of the five tokens. It is part of the `FindLiteral` token, whose text starts at the `[`, and is read from `SoslLiteralContext.FindLiteral()`. A rejected escape or a raw line break in it is reported with the same messages as for a string token, at the start of the `FindLiteral`, which is the `[`. The README has the rules under [SOSL FIND search string](../README.md#sosl-find-search-string).
 
 ### Finding strings by token type
 

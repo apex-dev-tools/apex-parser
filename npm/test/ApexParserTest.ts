@@ -27,6 +27,7 @@ import {
   ApexSyntaxError,
   ThrowingErrorListener,
 } from "../src/ApexErrorListener.js";
+import { ApexParserFactory } from "../src/ApexParserFactory.js";
 import { createParser, createLexerAndParser } from "./SyntaxErrorCounter.js";
 
 test("Boolean Literal", () => {
@@ -151,12 +152,43 @@ test("Compilation Unit (throwing errors)", () => {
   parser.removeErrorListeners();
   parser.addErrorListener(ThrowingErrorListener.INSTANCE);
 
+  let thrown: unknown;
   try {
     parser.compilationUnit();
-    expect(true).toBe(false);
   } catch (ex) {
-    expect(ex).toBeInstanceOf(ApexSyntaxError);
+    thrown = ex;
   }
+
+  expect(thrown).toBeInstanceOf(ApexSyntaxError);
+  const error = thrown as ApexSyntaxError;
+  expect(error.name).toEqual("ApexSyntaxError");
+  expect(error.message).toMatch(/^mismatched input '<EOF>' expecting /);
+  expect(error.line).toEqual(1);
+  expect(error.column).toEqual(20);
+  expect(String(error)).toEqual(`ApexSyntaxError: ${error.message}`);
+});
+
+test("Compilation Unit (throwOnFirstError keeps the message)", () => {
+  const parser = ApexParserFactory.createParser(
+    "public class Hello { void m() { foo( } }",
+    true
+  );
+
+  let thrown: unknown;
+  try {
+    parser.compilationUnit();
+  } catch (ex) {
+    thrown = ex;
+  }
+
+  expect(thrown).toBeInstanceOf(ApexSyntaxError);
+  const error = thrown as ApexSyntaxError;
+  expect(error.message).toEqual("missing ';' at '('");
+  expect(error.line).toEqual(1);
+  expect(error.column).toEqual(35);
+  expect(error.stack?.split("\n")[0]).toEqual(
+    "ApexSyntaxError: missing ';' at '('"
+  );
 });
 
 test("Trigger Unit", () => {

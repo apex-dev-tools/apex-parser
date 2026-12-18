@@ -22,6 +22,19 @@ private reportInvalidString(token: Token): void {
 }
 
 /**
+ * Reports an InvalidStringLiteral or a LikeEscapeStringLiteral used as an Apex
+ * string. Either token can hold a raw CR or LF as well as the escape that is
+ * not valid in Apex, and the platform then reports the line break and not the
+ * escape, so that is done here. In a SOQL or SOSL string value the line break
+ * is allowed and the escape is what the platform reports, so those positions
+ * use reportInvalidString.
+ */
+private reportInvalidApexString(token: Token): void {
+    if (/[\r\n]/.test(token.text)) this.reportLineBreakString(token);
+    else this.reportInvalidString(token);
+}
+
+/**
  * A LikeEscapeStringLiteral (a string using \_ or \%) in a SOQL value is valid
  * only as the pattern of a LIKE comparison, so it is reported unless the token
  * before it is LIKE. LT(-1) is the literal itself, already consumed when this
@@ -74,10 +87,11 @@ private reportMultilineStringInQuery(token: Token): void {
 }
 
 /**
- * Reports a LineBreakStringLiteral (a single-quoted string holding a raw CR or
- * LF) used as an Apex string. The platform accepts the line break only in a
- * SOQL or SOSL string value, and those positions take the token with no
- * action. The token stays in the tree so parsing can continue past it.
+ * Reports a single-quoted string holding a raw CR or LF that is used as an
+ * Apex string. That is a LineBreakStringLiteral, or an InvalidStringLiteral or
+ * LikeEscapeStringLiteral with a line break in it. The platform accepts the
+ * line break only in a SOQL or SOSL string value, and those positions do not
+ * report it. The token stays in the tree so parsing can continue past it.
  */
 private reportLineBreakString(token: Token): void {
     this.notifyErrorListeners("line breaks are not allowed in string literals", token, undefined);

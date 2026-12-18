@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Fix a single-quoted string that holds both an invalid escape and a raw CR or LF matching no token. The lexer reported `token recognition error` for it and the rest of the file could be lost ([#210](https://github.com/apex-dev-tools/apex-parser/issues/210))
+  - Such a string is now one `InvalidStringLiteral`, so that token can hold a raw line break. A backslash directly before the line break counts as the invalid escape
+  - As an Apex string it is reported with `line breaks are not allowed in string literals`, which is what Salesforce reports. As a SOQL or SOSL string value it is reported with `invalid string literal <text>`. As the `DISTANCE` unit or a `WITH METADATA` or `WITH NETWORK` value it is accepted with no error, as any other `InvalidStringLiteral` is
+  - A `LikeEscapeStringLiteral` that holds a raw line break is now reported the same way as an Apex string, with the line break message. It was reported with `invalid string literal <text>`
+  - A `'''` literal with an invalid escape is affected too. Where it gave lexer errors, its text is now usually lexed as single-quoted strings and the parser reports the syntax error. [#211](https://github.com/apex-dev-tools/apex-parser/issues/211) is open to report it as one error at the literal
 - **(SOURCE BREAKING)** Check the escapes in the search string of an inline `[FIND '...']` as Salesforce does ([#201](https://github.com/apex-dev-tools/apex-parser/issues/201))
   - The Apex escapes, such as `\n` and `\u0041`, are now accepted in the search string. They were previously a syntax error, `missing ':'`
   - A backslash before a SOSL reserved character, such as `\?` or `\-`, is now reported with `invalid string literal <text>`, as are the space escape and the `LIKE` escapes. Salesforce rejects all of these. The reserved character escapes previously parsed with no error

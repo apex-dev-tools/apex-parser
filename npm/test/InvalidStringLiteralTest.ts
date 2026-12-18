@@ -11,13 +11,17 @@
  3. The name of the author may not be used to endorse or promote products
     derived from this software without specific prior written permission.
  */
-import { ParserRuleContext, TerminalNode } from "antlr4";
+import { CommonTokenStream, ParserRuleContext, TerminalNode } from "antlr4";
 import ApexLexer from "../src/antlr/ApexLexer.js";
 import {
   ApexParserBaseListener,
   ApexParseTreeWalker,
 } from "../src/ApexParserFactory.js";
-import { createLexerAndParser, createParser } from "./SyntaxErrorCounter.js";
+import {
+  createLexer,
+  createLexerAndParser,
+  createParser,
+} from "./SyntaxErrorCounter.js";
 
 // An invalid string literal is kept in the tree as an InvalidStringLiteral
 // token and reported once as a syntax error by the parser (#184). The
@@ -248,4 +252,195 @@ test("Parser-only listener sees the invalid literal error", () => {
   );
   parser.compilationUnit();
   expect(errorCounter.getNumErrors()).toBe(1);
+});
+
+// An InvalidStringLiteral can hold a raw CR or LF as well as its bad escape,
+// so a quoted string always forms a token (#210). As an Apex string the
+// platform reports the line break. As a query string value, where a line break
+// is allowed, it reports the escape, and the positions it does not check
+// compile. The platform results behind each case are recorded in that issue.
+
+const LINE_BREAK_MESSAGE = "line breaks are not allowed in string literals";
+const BAD_LF = "'a\\q\nb'";
+const BACKSLASH_LF = "'a\\\nb'";
+const LIKE_BAD_LF = "'a\\_\\q\nb'";
+const TRUNCATED_LF = "'a\\u00\nb'";
+// A LikeEscapeStringLiteral, which Apex reports in the same way.
+const LIKE_LF = "'a\\_\nb'";
+
+function soql(where: string): string {
+  return inMethod(`List<Account> a = [SELECT Id FROM Account WHERE ${where}];`);
+}
+
+function sosl(withClause: string): string {
+  return inMethod(
+    `List<List<SObject>> r = [FIND 'x' IN ALL FIELDS RETURNING Account WITH ${withClause}];`
+  );
+}
+
+test.each([
+  ["invalid escape then LF", BAD_LF],
+  ["invalid escape then bare CR", "'a\\q\rb'"],
+  ["invalid escape then CRLF", "'a\\q\r\nb'"],
+  ["LF then invalid escape", "'a\nb\\q'"],
+  ["backslash before LF", BACKSLASH_LF],
+  ["backslash before bare CR", "'a\\\rb'"],
+  ["backslash before CRLF", "'a\\\r\nb'"],
+  ["backslash and a space before LF", "'a\\ \nb'"],
+  ["truncated unicode escape then LF", "'a\\u00\nb'"],
+  ["LIKE escape, invalid escape and LF", LIKE_BAD_LF],
+])("Lexer: %s is one InvalidStringLiteral", (_name, literal) => {
+  const [lexer, errorCounter] = createLexer(literal);
+  const tokens = new CommonTokenStream(lexer);
+  tokens.fill();
+
+  expect(errorCounter.getNumErrors()).toBe(0);
+  expect(tokens.tokens).toHaveLength(2);
+  expect(tokens.tokens[0].type).toBe(ApexLexer.InvalidStringLiteral);
+  expect(tokens.tokens[0].text).toBe(literal);
+});
+
+// [name, source, the literal, the message]
+const lineBreakCases: [string, string, string, string][] = [
+  [
+    "Apex field initializer",
+    inClass(`String value = ${BAD_LF};`),
+    BAD_LF,
+    LINE_BREAK_MESSAGE,
+  ],
+  [
+    "Apex field initializer, backslash before LF",
+    inClass(`String value = ${BACKSLASH_LF};`),
+    BACKSLASH_LF,
+    LINE_BREAK_MESSAGE,
+  ],
+  [
+    "Apex field initializer, truncated unicode escape",
+    inClass(`String value = ${TRUNCATED_LF};`),
+    TRUNCATED_LF,
+    LINE_BREAK_MESSAGE,
+  ],
+  [
+    "Apex field initializer, LIKE escape",
+    inClass(`String value = ${LIKE_LF};`),
+    LIKE_LF,
+    LINE_BREAK_MESSAGE,
+  ],
+  [
+    "switch when value",
+    inMethod(`switch on s { when ${BAD_LF} { } when else { } }`),
+    BAD_LF,
+    LINE_BREAK_MESSAGE,
+  ],
+  [
+    "switch when value, LIKE escape",
+    inMethod(`switch on s { when ${LIKE_LF} { } when else { } }`),
+    LIKE_LF,
+    LINE_BREAK_MESSAGE,
+  ],
+  [
+    "bind in a SOQL WHERE",
+    soql(`Name = :(${BAD_LF})`),
+    BAD_LF,
+    LINE_BREAK_MESSAGE,
+  ],
+  [
+    "SOQL WHERE =",
+    soql(`Name = ${BAD_LF}`),
+    BAD_LF,
+    `invalid string literal ${BAD_LF}`,
+  ],
+  [
+    "SOQL WHERE =, backslash before LF",
+    soql(`Name = ${BACKSLASH_LF}`),
+    BACKSLASH_LF,
+    `invalid string literal ${BACKSLASH_LF}`,
+  ],
+  [
+    "SOQL WHERE =, truncated unicode escape",
+    soql(`Name = ${TRUNCATED_LF}`),
+    TRUNCATED_LF,
+    `invalid string literal ${TRUNCATED_LF}`,
+  ],
+  [
+    "SOSL WITH DIVISION",
+    sosl(`DIVISION = ${BAD_LF}`),
+    BAD_LF,
+    `invalid string literal ${BAD_LF}`,
+  ],
+  [
+    "SOQL WHERE LIKE",
+    soql(`Name LIKE ${LIKE_BAD_LF}`),
+    LIKE_BAD_LF,
+    `invalid string literal ${LIKE_BAD_LF}`,
+  ],
+];
+
+test.each(lineBreakCases)(
+  "Invalid string literal with a line break in %s is reported",
+  (_name, source, literal, message) => {
+    const { context, errorCounter } = parse(source, "compilationUnit");
+
+    expect(errorCounter.errors).toHaveLength(1);
+    const [line, column] = positionOf(source, source.indexOf(literal));
+    expect(errorCounter.errors[0]).toEqual({ line, column, msg: message });
+
+    // Every token, including those after the bad literal, is in the tree.
+    expect(
+      context
+        .getText()
+        .replace(/<EOF>$/, "")
+        .replace(/\s+/g, "")
+    ).toBe(source.replace(/\s+/g, ""));
+  }
+);
+
+const uncheckedLineBreakCases: [string, string, string][] = [
+  ["SOQL DISTANCE unit", soql(`${DISTANCE("'m\\q\ni'")} < 10`), "'m\\q\ni'"],
+  [
+    "SOQL DISTANCE unit, backslash before LF",
+    soql(`${DISTANCE("'m\\\ni'")} < 10`),
+    "'m\\\ni'",
+  ],
+  [
+    "SOQL DISTANCE unit, truncated unicode escape",
+    soql(`${DISTANCE("'m\\u00\ni'")} < 10`),
+    "'m\\u00\ni'",
+  ],
+  ["SOSL WITH METADATA", sosl("METADATA = 'LAB\\q\nELS'"), "'LAB\\q\nELS'"],
+  ["SOSL WITH NETWORK =", sosl(`NETWORK = ${BAD_LF}`), BAD_LF],
+  ["SOSL WITH NETWORK IN", sosl(`NETWORK IN ('a', ${BAD_LF})`), BAD_LF],
+];
+
+test.each(uncheckedLineBreakCases)(
+  "Invalid string literal with a line break in %s is not reported",
+  (_name, source, literal) => {
+    const { context, errorCounter } = parse(source, "compilationUnit");
+
+    expect(errorCounter.errors).toEqual([]);
+
+    const collector = new InvalidStringCollector();
+    ApexParseTreeWalker.DEFAULT.walk(collector, context);
+    expect(collector.invalidStrings).toEqual([literal]);
+  }
+);
+
+test("Declaration after an invalid literal with a line break is kept", () => {
+  const source =
+    "public class C {\n  String s = 'a\\q\nb';\n  Integer after = 1;\n}";
+  const { parser, errorCounter } = createLexerAndParser(source);
+  const body = parser
+    .compilationUnit()
+    .typeDeclaration()
+    .classDeclaration()
+    .classBody()
+    .classBodyDeclaration_list();
+
+  expect(errorCounter.errors).toEqual([
+    { line: 2, column: 13, msg: LINE_BREAK_MESSAGE },
+  ]);
+  expect(body.map(d => d.getText())).toEqual([
+    "Strings='a\\q\nb';",
+    "Integerafter=1;",
+  ]);
 });

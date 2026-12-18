@@ -252,8 +252,8 @@ literal
     | LongLiteral
     | NumberLiteral
     | StringLiteral
-    | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);}
-    | likeEscape=LikeEscapeStringLiteral {this.reportInvalidString($likeEscape);}
+    | invalidString=InvalidStringLiteral {this.reportInvalidApexString($invalidString);}
+    | likeEscape=LikeEscapeStringLiteral {this.reportInvalidApexString($likeEscape);}
     | lineBreakString=LineBreakStringLiteral {this.reportLineBreakString($lineBreakString);}
     | MultilineStringLiteral
     | BooleanLiteral
@@ -353,8 +353,8 @@ whenLiteral
     : (SUB|ADD)* IntegerLiteral
     | (SUB|ADD)* LongLiteral
     | StringLiteral
-    | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);}
-    | likeEscape=LikeEscapeStringLiteral {this.reportInvalidString($likeEscape);}
+    | invalidString=InvalidStringLiteral {this.reportInvalidApexString($invalidString);}
+    | likeEscape=LikeEscapeStringLiteral {this.reportInvalidApexString($likeEscape);}
     | lineBreakString=LineBreakStringLiteral {this.reportLineBreakString($lineBreakString);}
     | MultilineStringLiteral
     | NULL

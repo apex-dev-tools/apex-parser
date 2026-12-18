@@ -50,7 +50,7 @@ The browser bundle includes the parser APIs, but excludes Node-only file checkin
 **Before relying on the parse tree, read [Handling Parse Errors and String Literals](doc/ConsumerGuide.md).** It has worked examples in TypeScript and Java for the two rules below.
 
 - A parse does not throw and always returns a tree. It has failed if an error listener received an error. `createParser` attaches no listener, so use `createLexerAndParser` with an `ApexErrorListener` and check what it received.
-- A string in the tree is one of five tokens, `StringLiteral`, `MultilineStringLiteral`, `LineBreakStringLiteral`, `LikeEscapeStringLiteral` or `InvalidStringLiteral`. `StringLiteral()` returning null does not mean there is no string, so check all five accessors. When no error was reported, whichever one is present is valid where it sits.
+- A string in the tree is one of six tokens, `StringLiteral`, `MultilineStringLiteral`, `LineBreakStringLiteral`, `LikeEscapeStringLiteral`, `InvalidStringLiteral` or `InvalidMultilineStringLiteral`. `StringLiteral()` returning null does not mean there is no string, so check all six accessors. When no error was reported, whichever one is present is valid where it sits.
 
 `ApexParser` entry points to access tree:
 
@@ -161,7 +161,7 @@ A single-quoted string that holds a raw CR or LF, and is otherwise valid, is lex
 
 This leaves `StringLiteral` as a string that Salesforce accepts in Apex. For a string with a raw line break `StringLiteral()` returns null and the token text is available from `LineBreakStringLiteral()`, so a consumer that reads string values from a SOQL `ValueContext` or a SOSL `WITH` clause needs to check both. A string that holds a line break and a `LIKE` escape is a `LikeEscapeStringLiteral`, and one that holds a line break and an invalid escape is an `InvalidStringLiteral`. As an Apex string either is reported with the same line break error. Only CR and LF count as a line break here. Salesforce treats the other Unicode line terminators as ordinary characters in a string.
 
-This token is unrelated to the triple-quoted `MultilineStringLiteral` described next. [Reading string literals](doc/ConsumerGuide.md#reading-string-literals) has a table of all five string tokens and where each is valid.
+This token is unrelated to the triple-quoted `MultilineStringLiteral` described next. [Reading string literals](doc/ConsumerGuide.md#reading-string-literals) has a table of all six string tokens and where each is valid.
 
 ### Multiline string source text
 
@@ -186,13 +186,15 @@ the parse tree and the parser reports one syntax error at it,
 `multiline string literal is not allowed in SOQL or SOSL`. Inside a bind, such as
 `WHERE Name = :('''...''')`, the literal is an Apex expression and is accepted.
 
-[Reading string literals](doc/ConsumerGuide.md#reading-string-literals) lists the contexts that carry `MultilineStringLiteral()`.
+A backslash in a multiline literal has to start one of the Apex escapes or a line continuation. Salesforce rejects any other, such as `\q`, `\_` or a truncated `\u00`, with the error it gives for an ordinary string. Such a literal is lexed as one `InvalidMultilineStringLiteral` token, so that the tree around it is kept, and the parser reports one syntax error at it. As an Apex string that is `invalid string literal <text>`. At the query positions above it is `multiline string literal is not allowed in SOQL or SOSL`, as for any multiline literal. For such a literal `MultilineStringLiteral()` returns null and the token text is available from `InvalidMultilineStringLiteral()`. The opening is the same for both tokens, so a literal with no LF or CRLF after its opening quotes is neither.
+
+[Reading string literals](doc/ConsumerGuide.md#reading-string-literals) lists the contexts that carry the two multiline accessors.
 
 ### SOSL FIND search string
 
 The search string of an inline `[FIND '...']` is one of the single-quoted string tokens, and it follows the `[` and `FIND` tokens. Salesforce reads the string much as it does a SOQL or SOSL string value. The Apex escapes `\b`, `\t`, `\n`, `\f`, `\r`, `\"`, `\'`, `\\` and `\uXXXX` are accepted. Any other escape is rejected when the query is compiled, which includes the space escape, the `LIKE` escapes and a backslash before a SOSL reserved character such as `\?` or `\-`. A raw CR or LF is rejected as well, which the other query string values allow.
 
-The parser follows this. The string keeps the token type its contents give it, and the parser reports one syntax error at that token, `invalid string literal <text>` for a rejected escape or `line breaks are not allowed in string literals` for a raw CR or LF. The token type alone does not say whether the string was accepted, because a `StringLiteral` can hold the space escape. A `MultilineStringLiteral` is reported with `multiline string literal is not allowed in SOQL or SOSL`. The clauses after the string are parsed as normal.
+The parser follows this. The string keeps the token type its contents give it, and the parser reports one syntax error at that token, `invalid string literal <text>` for a rejected escape or `line breaks are not allowed in string literals` for a raw CR or LF. The token type alone does not say whether the string was accepted, because a `StringLiteral` can hold the space escape. A `'''` literal, which is either of the two multiline tokens, is reported with `multiline string literal is not allowed in SOQL or SOSL`. The clauses after the string are parsed as normal.
 
 White space and comments can sit between the bracket, `FIND` and the string, as in `[FIND /* c */ 'acme' ...]`. A class written this way compiles on Salesforce. Anonymous Apex rejects a comment in this position, and the parser follows what a class does.
 

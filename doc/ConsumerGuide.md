@@ -1,11 +1,11 @@
 # Handling Parse Errors and String Literals
 
-This guide is for code that calls the parser and reads the tree. It covers how to tell that a parse has failed and how to read string literals, which can now be any one of five tokens. The examples are in TypeScript with the Java alongside, and both packages behave the same way.
+This guide is for code that calls the parser and reads the tree. It covers how to tell that a parse has failed and how to read string literals, which can now be any one of six tokens. The examples are in TypeScript with the Java alongside, and both packages behave the same way.
 
 ## The short version
 
 1. A parse does not throw and always returns a tree. It has failed if an error listener received an error, so attach one to both the lexer and the parser with `createLexerAndParser`.
-2. A string in the tree is one of five tokens. `StringLiteral()` returning null does not mean there is no string, so check all five accessors.
+2. A string in the tree is one of six tokens. `StringLiteral()` returning null does not mean there is no string, so check all six accessors.
 3. When the listener received nothing, whichever string token is present is one Salesforce compiles at that position. There is no validity decision left to make, only the token to find.
 
 ## Detecting a failed parse
@@ -95,25 +95,28 @@ The listener receives two errors and the tree still holds all four strings.
 
 ## Reading string literals
 
-### The five tokens
+### The six tokens
 
 The lexer cannot tell where a string sits, so each token is named for what the string contains. The parser then decides by position whether it is allowed there.
 
-| Token                     | Contains                                                   | In Apex  | As a SOQL or SOSL value                                              |
-| ------------------------- | ---------------------------------------------------------- | -------- | -------------------------------------------------------------------- |
-| `StringLiteral`           | A single-quoted string on one line with valid Apex escapes | Valid    | Valid, unless it uses `\s`                                           |
-| `MultilineStringLiteral`  | A `'''` literal                                            | Valid    | Reported                                                             |
-| `LineBreakStringLiteral`  | A raw CR or LF                                             | Reported | Valid, unless it uses `\s`                                           |
-| `LikeEscapeStringLiteral` | The `LIKE` escapes `\_` or `\%`                            | Reported | Valid directly after `LIKE`, unless it uses `\s`. Reported elsewhere |
-| `InvalidStringLiteral`    | An escape that is valid nowhere, such as `\q` or `\u00`    | Reported | Reported                                                             |
+| Token                           | Contains                                                                       | In Apex  | As a SOQL or SOSL value                                              |
+| ------------------------------- | ------------------------------------------------------------------------------ | -------- | -------------------------------------------------------------------- |
+| `StringLiteral`                 | A single-quoted string on one line with valid Apex escapes                     | Valid    | Valid, unless it uses `\s`                                           |
+| `MultilineStringLiteral`        | A `'''` literal                                                                | Valid    | Reported                                                             |
+| `LineBreakStringLiteral`        | A raw CR or LF                                                                 | Reported | Valid, unless it uses `\s`                                           |
+| `LikeEscapeStringLiteral`       | The `LIKE` escapes `\_` or `\%`                                                | Reported | Valid directly after `LIKE`, unless it uses `\s`. Reported elsewhere |
+| `InvalidStringLiteral`          | An escape that is valid nowhere, such as `\q` or `\u00`                        | Reported | Reported                                                             |
+| `InvalidMultilineStringLiteral` | A `'''` literal with an escape that is not valid in Apex, such as `\q` or `\_` | Reported | Reported                                                             |
 
-A string that fits more than one row takes the lowest one. A line break together with a `LIKE` escape gives a `LikeEscapeStringLiteral`, and any invalid escape gives an `InvalidStringLiteral`. So an `InvalidStringLiteral` can hold a raw CR or LF as well. In Apex either of these two tokens is reported with the line break message when it holds one, as Salesforce reports it. "In Apex" includes a `switch` `when` value, an annotation value and a string inside a query bind such as `WHERE Name = :('a' + b)`. The `FIND` search string is a SOQL or SOSL value with a rule of its own, which is that a raw CR or LF is reported there too.
+A single-quoted string that fits more than one row takes the lowest of the single-quoted rows. A line break together with a `LIKE` escape gives a `LikeEscapeStringLiteral`, and any invalid escape gives an `InvalidStringLiteral`. So an `InvalidStringLiteral` can hold a raw CR or LF as well. In Apex either of these two tokens is reported with the line break message when it holds one, as Salesforce reports it. "In Apex" includes a `switch` `when` value, an annotation value and a string inside a query bind such as `WHERE Name = :('a' + b)`. The `FIND` search string is a SOQL or SOSL value with a rule of its own, which is that a raw CR or LF is reported there too.
+
+A `'''` literal is one of the two multiline tokens whatever else it holds. A backslash in it has to start an Apex escape or a line continuation, and when one does not the literal is an `InvalidMultilineStringLiteral`. In Apex that is reported with `invalid string literal <text>`. As a query value it is reported with the same message as a `MultilineStringLiteral`, since a `'''` literal is not allowed there at all.
 
 "Reported" means the parser sends one error to the listener and keeps the token in the tree. That is what makes rule 3 work. If nothing was reported, every string token in the tree is in a "Valid" cell. The one exception is the three unchecked positions described under [Where strings appear](#where-strings-appear).
 
 ### Finding the token
 
-`ctx.StringLiteral()` used to be enough. It now returns null for any string the lexer has given one of the other four tokens, and that includes valid ones such as the pattern in `LIKE 'a\_b%'` or a query value that runs over two lines. Code that reads null as "not a string" will quietly skip them, so check all five.
+`ctx.StringLiteral()` used to be enough. It now returns null for any string the lexer has given one of the other five tokens, and that includes valid ones such as the pattern in `LIKE 'a\_b%'` or a query value that runs over two lines. Code that reads null as "not a string" will quietly skip them, so check all six.
 
 ```typescript
 import {
@@ -131,6 +134,7 @@ function stringToken(ctx: StringContext): ApexTerminalNode | null {
   return (
     ctx.StringLiteral() ??
     ctx.MultilineStringLiteral() ??
+    ctx.InvalidMultilineStringLiteral() ??
     ctx.LineBreakStringLiteral() ??
     ctx.LikeEscapeStringLiteral() ??
     ctx.InvalidStringLiteral()
@@ -172,21 +176,21 @@ class StringCollector extends ApexParserBaseListener {
   public void enterLiteral(ApexParser.LiteralContext ctx) {
     add(apexStrings, ctx.StringLiteral(), ctx.MultilineStringLiteral(),
       ctx.LineBreakStringLiteral(), ctx.LikeEscapeStringLiteral(),
-      ctx.InvalidStringLiteral());
+      ctx.InvalidStringLiteral(), ctx.InvalidMultilineStringLiteral());
   }
 
   @Override
   public void enterWhenLiteral(ApexParser.WhenLiteralContext ctx) {
     add(apexStrings, ctx.StringLiteral(), ctx.MultilineStringLiteral(),
       ctx.LineBreakStringLiteral(), ctx.LikeEscapeStringLiteral(),
-      ctx.InvalidStringLiteral());
+      ctx.InvalidStringLiteral(), ctx.InvalidMultilineStringLiteral());
   }
 
   @Override
   public void enterValue(ApexParser.ValueContext ctx) {
     add(queryValues, ctx.StringLiteral(), ctx.MultilineStringLiteral(),
       ctx.LineBreakStringLiteral(), ctx.LikeEscapeStringLiteral(),
-      ctx.InvalidStringLiteral());
+      ctx.InvalidStringLiteral(), ctx.InvalidMultilineStringLiteral());
   }
 
   private static void add(List<String> into, TerminalNode... candidates) {
@@ -206,21 +210,21 @@ For the example class above, both collect `'plain'` and `'bad \q escape'` as Ape
 
 These are the contexts that carry the string accessors.
 
-| Context                       | Position                                                                            | Accessors                          |
-| ----------------------------- | ----------------------------------------------------------------------------------- | ---------------------------------- |
-| `LiteralContext`              | Apex expressions, annotation values, strings inside a query bind                    | All five                           |
-| `WhenLiteralContext`          | `switch` `when` values                                                              | All five                           |
-| `ValueContext`                | Comparison values in `WHERE` and `HAVING`, including `LIKE` patterns and `IN` lists | All five                           |
-| `WhereFieldExpressionContext` | The `FORMULA('...')` argument                                                       | All but `MultilineStringLiteral()` |
-| `QueryOptionContext`          | The `SET OPTIONS` `dataspace` value                                                 | All but `MultilineStringLiteral()` |
-| `SoqlFunctionContext`         | The `DISTANCE` unit                                                                 | All five                           |
-| `SoslLiteralContext`          | The `FIND` search string                                                            | All five                           |
-| `SoslWithClauseContext`       | `WITH DIVISION`, `WITH NETWORK =`, `WITH PRICEBOOKID` and `WITH METADATA` values    | All five                           |
-| `NetworkListContext`          | `WITH NETWORK IN (...)` values                                                      | All five                           |
+| Context                       | Position                                                                            | Accessors                        |
+| ----------------------------- | ----------------------------------------------------------------------------------- | -------------------------------- |
+| `LiteralContext`              | Apex expressions, annotation values, strings inside a query bind                    | All six                          |
+| `WhenLiteralContext`          | `switch` `when` values                                                              | All six                          |
+| `ValueContext`                | Comparison values in `WHERE` and `HAVING`, including `LIKE` patterns and `IN` lists | All six                          |
+| `WhereFieldExpressionContext` | The `FORMULA('...')` argument                                                       | The four single-quoted accessors |
+| `QueryOptionContext`          | The `SET OPTIONS` `dataspace` value                                                 | The four single-quoted accessors |
+| `SoqlFunctionContext`         | The `DISTANCE` unit                                                                 | All six                          |
+| `SoslLiteralContext`          | The `FIND` search string                                                            | All six                          |
+| `SoslWithClauseContext`       | `WITH DIVISION`, `WITH NETWORK =`, `WITH PRICEBOOKID` and `WITH METADATA` values    | All six                          |
+| `NetworkListContext`          | `WITH NETWORK IN (...)` values                                                      | All six                          |
 
 The `DISTANCE` unit and the `WITH METADATA` and `WITH NETWORK` values are not escape checked, because Salesforce does not check them when it compiles the query. An `InvalidStringLiteral` or a `LikeEscapeStringLiteral` can sit there with no error reported. Such a query compiles and then fails when it runs, so a tool that wants to flag it needs to look at the token type at these positions.
 
-The search string of `[FIND '...' ...]` is one of the five tokens as well, and is read from `SoslLiteralContext`. It has two rules of its own. A raw line break is reported there, where the other query string values allow it, and so is any escape that is not an Apex one. That includes the space escape, so a `StringLiteral` can be the token at a reported search string. The error is at the string token. The README has the rules under [SOSL FIND search string](../README.md#sosl-find-search-string).
+The search string of `[FIND '...' ...]` is one of the six tokens as well, and is read from `SoslLiteralContext`. It has two rules of its own. A raw line break is reported there, where the other query string values allow it, and so is any escape that is not an Apex one. That includes the space escape, so a `StringLiteral` can be the token at a reported search string. The error is at the string token. The README has the rules under [SOSL FIND search string](../README.md#sosl-find-search-string).
 
 Earlier versions read this string from a `FindLiteral` token, whose text started at the `[`. That token no longer exists. Code that called `SoslLiteralContext.FindLiteral()` needs to read the string accessors, and it no longer has to strip the bracket and keyword from the text.
 
@@ -241,6 +245,7 @@ const STRING_TOKENS = new Set([
   ApexLexer.LineBreakStringLiteral,
   ApexLexer.LikeEscapeStringLiteral,
   ApexLexer.InvalidStringLiteral,
+  ApexLexer.InvalidMultilineStringLiteral,
 ]);
 
 class AllStrings extends ApexParserBaseListener {

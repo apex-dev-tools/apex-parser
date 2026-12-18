@@ -346,6 +346,19 @@ MultilineStringEscapeSequence
     |   '\\' [ \t]* ('\r\n' | [\r\n\f\u000B\u0085\u2028\u2029])
     ;
 
+// Any other triple-quoted literal, which is one that holds a backslash that
+// starts neither a regular escape nor a line continuation. It is kept as a
+// token so the parser can report it once without losing the surrounding tree.
+// The rule takes a backslash with any one character. It has the same opening
+// as MultilineStringLiteral, so a literal with no line break after the opening
+// quotes is still not a token.
+// Declared after MultilineStringLiteral: that rule matches the same span for
+// any literal it takes, and the first declared wins, so a valid literal keeps
+// its token type.
+InvalidMultilineStringLiteral
+    :   '\'\'\'' ('\r\n' | '\n') ( '\\' . | '\'' | ~['\\] )*? '\'\'\''
+    ;
+
 StringLiteral
     :   '\'' StringCharacters? '\''
     ;

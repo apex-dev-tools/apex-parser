@@ -280,10 +280,10 @@ public class ApexLexerTest {
     assertTrue(lc.getValue().getNumErrors() > 0);
   }
 
-  // A multiline literal that the platform rejects forms no
-  // MultilineStringLiteral. Its text is lexed some other way, which since #210
-  // can be as single-quoted strings with no lexer error, and parsing it then
-  // gives a syntax error. #211 is to make that one error at the literal.
+  // A triple-quoted source that does not close, or has no line break after
+  // its opening quotes, forms no multiline token of either kind. Its text is
+  // lexed some other way, which since #210 can be as single-quoted strings
+  // with no lexer error, and parsing it then gives a syntax error.
   private static void assertRejectedMultiline(String source) {
     Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(source);
     CommonTokenStream tokens = new CommonTokenStream(lc.getKey());
@@ -298,11 +298,39 @@ public class ApexLexerTest {
     assertTrue(pairAndCounter.getValue().getNumErrors() > 0);
   }
 
+  // A closed multiline literal with a backslash the platform rejects is one
+  // InvalidMultilineStringLiteral, and the parser reports it once at the
+  // literal (#211).
+  private static void assertInvalidMultiline(String source) {
+    Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(source);
+    CommonTokenStream tokens = new CommonTokenStream(lc.getKey());
+    tokens.fill();
+    assertEquals(0, lc.getValue().getNumErrors());
+    assertEquals(2, tokens.getTokens().size());
+    assertEquals(
+      ApexLexer.InvalidMultilineStringLiteral,
+      tokens.get(0).getType()
+    );
+    assertEquals(source, tokens.get(0).getText());
+
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pairAndCounter =
+      createLexerAndParser("public class C { String s = " + source + "; }");
+    pairAndCounter.getKey().getParser().compilationUnit();
+    assertEquals(1, pairAndCounter.getValue().getErrors().size());
+    SyntaxErrorCounter.SyntaxError error = pairAndCounter
+      .getValue()
+      .getErrors()
+      .get(0);
+    assertEquals(1, error.line);
+    assertEquals(28, error.column);
+    assertEquals("invalid string literal " + source, error.msg);
+  }
+
   @Test
   void testMultilineStringInvalidEscape() {
     // Apex platform rejects '\q' in both single- and triple-quoted strings.
     // A bare backslash in the body must form a valid EscapeSequence.
-    assertRejectedMultiline("'''\ninvalid \\q here\n'''");
+    assertInvalidMultiline("'''\ninvalid \\q here\n'''");
   }
 
   @ParameterizedTest
@@ -397,13 +425,22 @@ public class ApexLexerTest {
     strings = {
       "'''\nhello \\\nworld", // Missing closing delimiter after a continuation.
       "'''\nhello \\", // Dangling backslash at EOF.
-      "'''\nhello \\\n\\q'''", // Unknown escape after a continuation.
       "'''hello \\\nworld'''", // Opening newline is still required.
-      "'''\nhello \\\\\\q'''", // Escaped backslash then invalid escape.
     }
   )
   void testRejectedContinuations(String source) {
     assertRejectedMultiline(source);
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+    strings = {
+      "'''\nhello \\\n\\q'''", // Unknown escape after a continuation.
+      "'''\nhello \\\\\\q'''", // Escaped backslash then invalid escape.
+    }
+  )
+  void testInvalidEscapeBesideContinuationIsReportedOnce(String source) {
+    assertInvalidMultiline(source);
   }
 
   @Test
@@ -454,7 +491,7 @@ public class ApexLexerTest {
     strings = { "'''\nhello \\ \tx\nworld'''", "'''\nhello \\\u00a0\nworld'''" }
   )
   void testContinuationRejectsNontrailingWhitespaceAndNBSP(String source) {
-    assertRejectedMultiline(source);
+    assertInvalidMultiline(source);
   }
 
   @ParameterizedTest

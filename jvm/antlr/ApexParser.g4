@@ -17,7 +17,9 @@ private boolean isStandaloneQuery() {
  * position where it is not valid. The token stays in the tree so parsing can
  * continue past it. Neither is reported as the DISTANCE unit or as a SOSL WITH
  * METADATA or WITH NETWORK value, where the platform does no escape checking
- * when it compiles, so those positions take the tokens with no action.
+ * when it compiles, so those positions take the tokens with no action. It is
+ * also used for an InvalidMultilineStringLiteral as an Apex string, the only
+ * place a triple-quoted literal is allowed.
  */
 private void reportInvalidString(Token token) {
     notifyErrorListeners(token, invalidStringMessage(token), null);
@@ -82,8 +84,9 @@ private boolean hasSpaceEscape(String text) {
 /**
  * Reports a MultilineStringLiteral used as a SOQL or SOSL string value. The
  * platform accepts a multiline literal only as an Apex expression, which in a
- * query means inside a bind. The token stays in the tree so parsing can
- * continue past it.
+ * query means inside a bind. An InvalidMultilineStringLiteral is reported the
+ * same way, since the literal is rejected here whatever it holds. The token
+ * stays in the tree so parsing can continue past it.
  */
 private void reportMultilineStringInQuery(Token token) {
     notifyErrorListeners(token, "multiline string literal is not allowed in SOQL or SOSL", null);

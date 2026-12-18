@@ -19,21 +19,40 @@ import {
 } from "../src/ApexParserFactory.js";
 import { createLexer, createLexerAndParser } from "./SyntaxErrorCounter.js";
 
-// The search string of an inline [FIND '...'] is part of the FindLiteral token.
-// The platform reads it as a query string value. It accepts the Apex escapes,
-// without the space escape, and rejects a backslash before a SOSL reserved
-// character (#201). The platform results behind each case are recorded in that
-// issue and in the pull request that closed it.
+// The search string of an inline [FIND '...'] is one of the single-quoted
+// string tokens, after LBRACK and FIND. The platform reads it as a query string
+// value. It accepts the Apex escapes, without the space escape, and rejects a
+// backslash before a SOSL reserved character (#201). It rejects a raw line
+// break too. White space and comments can sit before the string (#212). The
+// platform results behind each case are recorded in those issues and in the
+// pull requests that closed them.
 
 const BS = "\\";
 const TAIL = " IN ALL FIELDS RETURNING Account LIMIT 1]";
+const FIND = "[FIND ";
+const LINE_BREAK_MESSAGE = "line breaks are not allowed in string literals";
 
-function inClass(opening: string): string {
-  return `public class T {\n  void m() { List<List<SObject>> r = ${opening}${TAIL}; }\n  Integer after = 1;\n}`;
+type StringToken =
+  | "StringLiteral"
+  | "LineBreakStringLiteral"
+  | "InvalidStringLiteral"
+  | "LikeEscapeStringLiteral"
+  | "MultilineStringLiteral";
+
+const STRING_TOKENS: StringToken[] = [
+  "StringLiteral",
+  "LineBreakStringLiteral",
+  "InvalidStringLiteral",
+  "LikeEscapeStringLiteral",
+  "MultilineStringLiteral",
+];
+
+function inClass(query: string): string {
+  return `public class T {\n  void m() { List<List<SObject>> r = ${query}; }\n  Integer after = 1;\n}`;
 }
 
-function find(text: string): string {
-  return `[FIND '${text}'`;
+function quoted(text: string): string {
+  return `'${text}'`;
 }
 
 class Collector extends ApexParserBaseListener {
@@ -49,25 +68,37 @@ class Collector extends ApexParserBaseListener {
   }
 }
 
-function parse(opening: string) {
-  const source = inClass(opening);
+// Parses a query that opens with the prefix and then the search string, and
+// gives the position of the string, which is where an error is reported.
+function parse(prefix: string, literal: string, tail = TAIL) {
+  const source = inClass(prefix + literal + tail);
   const { parser, errorCounter } = createLexerAndParser(source);
   const context = parser.compilationUnit();
   const collector = new Collector();
   ApexParseTreeWalker.DEFAULT.walk(collector, context);
-  const index = source.indexOf(opening);
+  const index = source.indexOf(prefix + literal) + prefix.length;
   const before = source.substring(0, index);
   const line = before.split("\n").length;
   const column = index - (before.lastIndexOf("\n") + 1);
   return { errors: errorCounter.errors, collector, line, column };
 }
 
-// The FindLiteral is kept, the clauses after it are parsed and so is the
-// member after the query.
-function expectFindLiteral(collector: Collector, opening: string): void {
+// The search string is kept as the one token named, the clauses after it are
+// parsed and so is the member after the query.
+function expectFindString(
+  collector: Collector,
+  literal: string,
+  token: StringToken
+): void {
   expect(collector.sosl.length).toEqual(1);
   const sosl = collector.sosl[0];
-  expect(sosl.FindLiteral()?.getText()).toEqual(opening);
+  expect(sosl.LBRACK().getText()).toEqual("[");
+  expect(sosl.FIND().getText().toLowerCase()).toEqual("find");
+  for (const name of STRING_TOKENS) {
+    const node = sosl[name]();
+    if (name === token) expect(node?.getText()).toEqual(literal);
+    else expect(node).toBeNull();
+  }
   expect(sosl.boundExpression()).toBeNull();
   expect(sosl.soslClauses().getText()).toEqual(
     "INALLFIELDSRETURNINGAccountLIMIT1"
@@ -76,35 +107,61 @@ function expectFindLiteral(collector: Collector, opening: string): void {
 }
 
 const ACCEPTED: [string, string][] = [
-  ["no escape", find("acme")],
-  ["empty string", find("")],
-  ["newline escape", find(`ac${BS}nme`)],
-  ["tab escape", find(`ac${BS}tme`)],
-  ["carriage return escape", find(`ac${BS}rme`)],
-  ["backspace escape", find(`ac${BS}bme`)],
-  ["form feed escape", find(`ac${BS}fme`)],
-  ["upper case escape", find(`ac${BS}Nme`)],
-  ["unicode escape", find(`ac${BS}u0041me`)],
-  ["upper case unicode escape", find(`ac${BS}U0041me`)],
-  ["unicode escape with upper case digits", find(`ac${BS}u00E9me`)],
-  ["escaped double quote", find(`ac${BS}"me`)],
-  ["escaped quote", find(`ac${BS}'me`)],
-  ["escaped backslash", find(`ac${BS}${BS}me`)],
-  ["escaped backslash then ?", find(`ac${BS}${BS}?me`)],
-  ["escaped backslash then -", find(`ac${BS}${BS}-me`)],
-  ["escaped backslash then s", find(`ac${BS}${BS}sme`)],
-  ["no white space before the string", "[FIND'acme'"],
-  ["lower case, no white space", "[find'acme'"],
-  ["tab before the string", "[FIND\t'acme'"],
-  ["line break before the string", "[FIND\n  'acme'"],
-  ["white space after the bracket", "[ FIND 'acme'"],
+  ["no escape", "acme"],
+  ["empty string", ""],
+  ["newline escape", `ac${BS}nme`],
+  ["tab escape", `ac${BS}tme`],
+  ["carriage return escape", `ac${BS}rme`],
+  ["backspace escape", `ac${BS}bme`],
+  ["form feed escape", `ac${BS}fme`],
+  ["upper case escape", `ac${BS}Nme`],
+  ["unicode escape", `ac${BS}u0041me`],
+  ["upper case unicode escape", `ac${BS}U0041me`],
+  ["unicode escape with upper case digits", `ac${BS}u00E9me`],
+  ["escaped double quote", `ac${BS}"me`],
+  ["escaped quote", `ac${BS}'me`],
+  ["escaped backslash", `ac${BS}${BS}me`],
+  ["escaped backslash then ?", `ac${BS}${BS}?me`],
+  ["escaped backslash then -", `ac${BS}${BS}-me`],
+  ["escaped backslash then s", `ac${BS}${BS}sme`],
 ];
 
-test.each(ACCEPTED)("FIND string accepted: %s", (_name, opening) => {
-  const { errors, collector } = parse(opening);
+test.each(ACCEPTED)("FIND string accepted: %s", (_name, text) => {
+  const { errors, collector } = parse(FIND, quoted(text));
 
   expect(errors).toEqual([]);
-  expectFindLiteral(collector, opening);
+  expectFindString(collector, quoted(text), "StringLiteral");
+});
+
+const OPENINGS: [string, string][] = [
+  ["no white space before the string", "[FIND"],
+  ["lower case, no white space", "[find"],
+  ["tab before the string", "[FIND\t"],
+  ["line break before the string", "[FIND\n  "],
+  ["white space after the bracket", "[ FIND "],
+  ["block comment before the string", "[FIND /* c */ "],
+  ["empty block comment and no white space", "[FIND/**/"],
+  ["line comment before the string", "[FIND // c\n "],
+  ["block comment after the bracket", "[/* c */FIND "],
+  ["comment holding a quote", "[FIND /* it's */ "],
+  ["line comment holding a quote", "[FIND // it's\n "],
+];
+
+// White space and comments go to their own channels, so the opening is the
+// same three tokens however it is laid out. A class with a comment here
+// compiles on the platform (#212).
+test.each(OPENINGS)("FIND opening accepted: %s", (_name, prefix) => {
+  const { errors, collector } = parse(prefix, "'acme'");
+
+  expect(errors).toEqual([]);
+  expectFindString(collector, "'acme'", "StringLiteral");
+});
+
+test("Comment after the FIND string is accepted", () => {
+  const { errors, collector } = parse(FIND, "'acme'", ` /* c */${TAIL}`);
+
+  expect(errors).toEqual([]);
+  expectFindString(collector, "'acme'", "StringLiteral");
 });
 
 const RESERVED = [
@@ -124,85 +181,143 @@ const RESERVED = [
   ":",
 ];
 
-const REJECTED: [string, string][] = [
-  ...RESERVED.map((c): [string, string] => [
+// The token the lexer forms depends on the escape. A StringLiteral can hold the
+// space escape, which is valid in Apex, so the type alone does not say whether
+// the search string is accepted.
+const REJECTED: [string, string, StringToken][] = [
+  ...RESERVED.map((c): [string, string, StringToken] => [
     `reserved character ${c}`,
     `ac${BS}${c}me`,
+    "InvalidStringLiteral",
   ]),
-  ["unknown escape", `ac${BS}qme`],
-  ["space escape", `ac${BS}sme`],
-  ["upper case space escape", `ac${BS}Sme`],
-  ["LIKE escape underscore", `ac${BS}_me`],
-  ["LIKE escape percent", `ac${BS}%me`],
-  ["truncated unicode escape", `ac${BS}u00`],
-  ["unicode escape with a bad digit", `ac${BS}u00zzme`],
-  ["two bad escapes", `a${BS}qb${BS}?c`],
-  ["good escape then bad escape", `a${BS}nb${BS}?c`],
+  ["unknown escape", `ac${BS}qme`, "InvalidStringLiteral"],
+  ["space escape", `ac${BS}sme`, "StringLiteral"],
+  ["upper case space escape", `ac${BS}Sme`, "StringLiteral"],
+  ["LIKE escape underscore", `ac${BS}_me`, "LikeEscapeStringLiteral"],
+  ["LIKE escape percent", `ac${BS}%me`, "LikeEscapeStringLiteral"],
+  ["truncated unicode escape", `ac${BS}u00`, "InvalidStringLiteral"],
+  ["unicode escape with a bad digit", `ac${BS}u00zzme`, "InvalidStringLiteral"],
+  ["two bad escapes", `a${BS}qb${BS}?c`, "InvalidStringLiteral"],
+  ["good escape then bad escape", `a${BS}nb${BS}?c`, "InvalidStringLiteral"],
+  ["good escape then space escape", `a${BS}nb${BS}sc`, "StringLiteral"],
 ];
 
-test.each(REJECTED)("FIND string reported: %s", (_name, text) => {
-  const opening = find(text);
-  const { errors, collector, line, column } = parse(opening);
+test.each(REJECTED)("FIND string reported: %s", (_name, text, token) => {
+  const literal = quoted(text);
+  const { errors, collector, line, column } = parse(FIND, literal);
 
-  // One error, at the FindLiteral token, naming the string and not the
-  // bracket and keyword before it.
+  // One error, at the string and not at the bracket before it.
   expect(errors).toEqual([
-    { line, column, msg: `invalid string literal '${text}'` },
+    { line, column, msg: `invalid string literal ${literal}` },
   ]);
-  expectFindLiteral(collector, opening);
+  expectFindString(collector, literal, token);
 });
 
-const LINE_BREAKS: [string, string][] = [
-  ["line break", "ac\nme"],
-  ["bad escape and a line break", `a${BS}qc\nme`],
-  ["backslash before a line break", `ac${BS}\nme`],
+const LINE_BREAKS: [string, string, StringToken][] = [
+  ["line break", "ac\nme", "LineBreakStringLiteral"],
+  ["carriage return", "ac\rme", "LineBreakStringLiteral"],
+  ["bad escape and a line break", `a${BS}qc\nme`, "InvalidStringLiteral"],
+  ["backslash before a line break", `ac${BS}\nme`, "InvalidStringLiteral"],
+  ["space escape and a line break", `a${BS}sc\nme`, "LineBreakStringLiteral"],
+  ["LIKE escape and a line break", `a${BS}_c\nme`, "LikeEscapeStringLiteral"],
 ];
 
 // A line break takes precedence over a bad escape, as it does on the platform.
-test.each(LINE_BREAKS)("FIND string reported: %s", (_name, text) => {
-  const opening = find(text);
-  const { errors, collector, line, column } = parse(opening);
+test.each(LINE_BREAKS)("FIND string reported: %s", (_name, text, token) => {
+  const literal = quoted(text);
+  const { errors, collector, line, column } = parse(FIND, literal);
 
-  expect(errors).toEqual([
-    { line, column, msg: "line breaks are not allowed in string literals" },
-  ]);
-  expectFindLiteral(collector, opening);
+  expect(errors).toEqual([{ line, column, msg: LINE_BREAK_MESSAGE }]);
+  expectFindString(collector, literal, token);
 });
 
-const COMMENTS: [string, string][] = [
-  ["block comment before the string", "[FIND /* c */ 'acme'"],
-  ["line comment before the string", "[FIND // c\n 'acme'"],
-  ["block comment after the bracket", "[/* c */FIND 'acme'"],
-];
+// The rules for the string are the same with a comment before it (#212).
+test("FIND string after a comment is checked the same way", () => {
+  const prefix = "[FIND /* c */ ";
 
-// The platform rejects a comment here. The FindLiteral token does not match,
-// so the string is read as a bind with its colon missing.
-test.each(COMMENTS)("FIND string rejected: %s", (_name, opening) => {
-  const { errors, collector } = parse(opening);
+  const accepted = parse(prefix, `'ac${BS}nme'`);
+  expect(accepted.errors).toEqual([]);
+  expectFindString(accepted.collector, `'ac${BS}nme'`, "StringLiteral");
 
-  expect(errors.map(e => e.msg)).toEqual(["missing ':' at ''acme''"]);
-  expect(collector.sosl[0].FindLiteral()).toBeNull();
+  const escape = parse(prefix, `'ac${BS}?me'`);
+  expect(escape.errors).toEqual([
+    {
+      line: escape.line,
+      column: escape.column,
+      msg: `invalid string literal 'ac${BS}?me'`,
+    },
+  ]);
+  expectFindString(escape.collector, `'ac${BS}?me'`, "InvalidStringLiteral");
+
+  const lineBreak = parse(prefix, "'ac\nme'");
+  expect(lineBreak.errors).toEqual([
+    {
+      line: lineBreak.line,
+      column: lineBreak.column,
+      msg: LINE_BREAK_MESSAGE,
+    },
+  ]);
+  expectFindString(lineBreak.collector, "'ac\nme'", "LineBreakStringLiteral");
+});
+
+// A multiline literal is reported as it is at the other query string positions.
+test("FIND string reported: multiline literal", () => {
+  const literal = "'''\nacme'''";
+  const { errors, collector, line, column } = parse(FIND, literal);
+
+  expect(errors).toEqual([
+    {
+      line,
+      column,
+      msg: "multiline string literal is not allowed in SOQL or SOSL",
+    },
+  ]);
+  expectFindString(collector, literal, "MultilineStringLiteral");
+});
+
+test("Class from the issue parses with no error", () => {
+  const { parser, errorCounter } = createLexerAndParser(
+    "public class C {\n  Object o = [FIND /* c */ 'acme' IN ALL FIELDS RETURNING Account];\n}"
+  );
+  const context = parser.compilationUnit();
+  const collector = new Collector();
+  ApexParseTreeWalker.DEFAULT.walk(collector, context);
+
+  expect(errorCounter.errors).toEqual([]);
+  expect(collector.sosl.length).toEqual(1);
+  expect(collector.sosl[0].StringLiteral()?.getText()).toEqual("'acme'");
   expect(collector.fields).toEqual(1);
 });
 
-test("FIND bind is unaffected", () => {
-  const { errors, collector } = parse("[FIND :term");
+const BINDS: [string, string][] = [
+  ["bind", "[FIND :term"],
+  ["bind after a comment", "[FIND /* c */ :term"],
+  ["bind to a string in brackets", "[FIND /* c */ :('acme')"],
+];
+
+test.each(BINDS)("FIND %s is unaffected", (_name, opening) => {
+  const { errors, collector } = parse(opening, "");
 
   expect(errors).toEqual([]);
-  expect(collector.sosl[0].FindLiteral()).toBeNull();
-  expect(collector.sosl[0].boundExpression()).not.toBeNull();
+  expect(collector.sosl.length).toEqual(1);
+  const sosl = collector.sosl[0];
+  for (const name of STRING_TOKENS) expect(sosl[name]()).toBeNull();
+  expect(sosl.boundExpression()).not.toBeNull();
+  expect(collector.fields).toEqual(1);
 });
 
-test("FIND string with a rejected escape is one FindLiteral token", () => {
+test("FIND opening is a bracket, a keyword and a string token", () => {
   const [lexer, errorCounter] = createLexer(`[FIND 'ac${BS}?me' IN`);
   const tokens = lexer.getAllTokens().filter(t => t.channel === 0);
 
   expect(errorCounter.getNumErrors()).toEqual(0);
   expect(tokens.map(t => t.type)).toEqual([
-    ApexLexer.FindLiteral,
+    ApexLexer.LBRACK,
+    ApexLexer.FIND,
+    ApexLexer.InvalidStringLiteral,
     ApexLexer.IN,
   ]);
-  expect(tokens[0].text).toEqual(`[FIND 'ac${BS}?me'`);
+  expect(tokens[2].text).toEqual(`'ac${BS}?me'`);
 });
 
 // The brace form is the API format and the separate FindLiteralAlt token. The

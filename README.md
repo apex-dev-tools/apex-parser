@@ -157,7 +157,7 @@ A single-quoted string that holds a raw CR or LF, and is otherwise valid, is lex
 
 - As a SOQL or SOSL string value, for example a `WHERE` comparison value, it is accepted with no error.
 - As an Apex string, which includes a `switch` `when` value, an annotation value and a string inside a query bind, the token stays in the parse tree and the parser reports one syntax error at it, `line breaks are not allowed in string literals`.
-- The search string of a `FIND '...'` literal is part of the `FindLiteral` token. Salesforce rejects a raw line break there, and the parser reports the same error at that token. Its escapes are covered under [SOSL FIND search string](#sosl-find-search-string).
+- The search string of a `FIND '...'` literal is the one query string value where Salesforce rejects a raw line break, and the parser reports the same error at the token. Its escapes are covered under [SOSL FIND search string](#sosl-find-search-string).
 
 This leaves `StringLiteral` as a string that Salesforce accepts in Apex. For a string with a raw line break `StringLiteral()` returns null and the token text is available from `LineBreakStringLiteral()`, so a consumer that reads string values from a SOQL `ValueContext` or a SOSL `WITH` clause needs to check both. A string that holds a line break and a `LIKE` escape is a `LikeEscapeStringLiteral`, and one that holds a line break and an invalid escape is an `InvalidStringLiteral`. As an Apex string either is reported with the same line break error. Only CR and LF count as a line break here. Salesforce treats the other Unicode line terminators as ordinary characters in a string.
 
@@ -180,7 +180,7 @@ literals accept the platform-supported `\s` and `\S` space escapes. Bare CR rema
 to match Salesforce; this narrows the previously accepted opening syntax.
 
 Salesforce does not accept a multiline literal as a SOQL or SOSL string value. At
-those positions (a comparison value in a SOQL or SOSL condition, the `DISTANCE` unit, and the SOSL `WITH DIVISION`,
+those positions (a comparison value in a SOQL or SOSL condition, the `DISTANCE` unit, the `FIND` search string, and the SOSL `WITH DIVISION`,
 `WITH NETWORK`, `WITH PRICEBOOKID` and `WITH METADATA` values) the token stays in
 the parse tree and the parser reports one syntax error at it,
 `multiline string literal is not allowed in SOQL or SOSL`. Inside a bind, such as
@@ -190,11 +190,13 @@ the parse tree and the parser reports one syntax error at it,
 
 ### SOSL FIND search string
 
-The search string of an inline `[FIND '...']` is part of the `FindLiteral` token, along with the bracket and the keyword. Salesforce reads the string as it does a SOQL or SOSL string value. The Apex escapes `\b`, `\t`, `\n`, `\f`, `\r`, `\"`, `\'`, `\\` and `\uXXXX` are accepted. Any other escape is rejected when the query is compiled, which includes the space escape, the `LIKE` escapes and a backslash before a SOSL reserved character such as `\?` or `\-`.
+The search string of an inline `[FIND '...']` is one of the single-quoted string tokens, and it follows the `[` and `FIND` tokens. Salesforce reads the string much as it does a SOQL or SOSL string value. The Apex escapes `\b`, `\t`, `\n`, `\f`, `\r`, `\"`, `\'`, `\\` and `\uXXXX` are accepted. Any other escape is rejected when the query is compiled, which includes the space escape, the `LIKE` escapes and a backslash before a SOSL reserved character such as `\?` or `\-`. A raw CR or LF is rejected as well, which the other query string values allow.
 
-The parser follows this. A `FindLiteral` is formed whatever escapes the string holds, and the parser reports one syntax error at the token, `invalid string literal <text>` for a rejected escape or `line breaks are not allowed in string literals` for a raw CR or LF. The clauses after the string are parsed as normal. White space between `FIND` and the string is optional. A comment there is rejected by Salesforce and is a syntax error here too.
+The parser follows this. The string keeps the token type its contents give it, and the parser reports one syntax error at that token, `invalid string literal <text>` for a rejected escape or `line breaks are not allowed in string literals` for a raw CR or LF. The token type alone does not say whether the string was accepted, because a `StringLiteral` can hold the space escape. A `MultilineStringLiteral` is reported with `multiline string literal is not allowed in SOQL or SOSL`. The clauses after the string are parsed as normal.
 
-The brace form described next is a separate token, `FindLiteralAlt`, with the opposite rule. There a backslash before a SOSL reserved character is accepted and the Apex escapes are not, which is what the search API does.
+White space and comments can sit between the bracket, `FIND` and the string, as in `[FIND /* c */ 'acme' ...]`. A class written this way compiles on Salesforce. Anonymous Apex rejects a comment in this position, and the parser follows what a class does.
+
+The brace form described next is a single token, `FindLiteralAlt`, which holds the bracket, the keyword and the search term. It has the opposite rule for escapes. There a backslash before a SOSL reserved character is accepted and the Apex escapes are not, which is what the search API does.
 
 ### SOSL FIND quoting
 

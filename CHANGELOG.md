@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **(BREAKING)** Accept a comment before the search string of an inline `[FIND '...']`, as Salesforce does when it compiles a class. The `FindLiteral` token is removed to allow this ([#212](https://github.com/apex-dev-tools/apex-parser/issues/212))
+  - The opening is now the `[` and `FIND` tokens followed by one of the five string tokens, so white space and comments can sit between them. `[FIND /* c */ 'acme' ...]` was previously a syntax error, `missing ':'`
+  - `SoslLiteralContext.FindLiteral()` no longer exists. Read the search string from the string accessors on `SoslLiteralContext`, as at any other string position. The token text is the string alone and no longer starts at the `[`
+  - The rules for the string have not changed. A rejected escape is reported with `invalid string literal <text>` and a raw CR or LF with `line breaks are not allowed in string literals`. The error is now at the string token and not at the `[`, so its column has moved
+  - A `StringLiteral` can be the token at a reported search string, because the space escape is valid in Apex and rejected here
+  - A `'''` literal as the search string is one `MultilineStringLiteral`, reported with `multiline string literal is not allowed in SOQL or SOSL`. Salesforce rejects it there and accepts it inside a bind
+  - Numeric token type IDs after the removed lexer rule have shifted
+  - The brace form, `FindLiteralAlt`, is unchanged
+  - Anonymous Apex on Salesforce rejects a comment in this position. The parser follows what a class does
+  - See [Where strings appear](doc/ConsumerGuide.md#where-strings-appear) for reading the search string
 - Fix a single-quoted string that holds both an invalid escape and a raw CR or LF matching no token. The lexer reported `token recognition error` for it and the rest of the file could be lost ([#210](https://github.com/apex-dev-tools/apex-parser/issues/210))
   - Such a string is now one `InvalidStringLiteral`, so that token can hold a raw line break. A backslash directly before the line break counts as the invalid escape
   - As an Apex string it is reported with `line breaks are not allowed in string literals`, which is what Salesforce reports. As a SOQL or SOSL string value it is reported with `invalid string literal <text>`. As the `DISTANCE` unit or a `WITH METADATA` or `WITH NETWORK` value it is accepted with no error, as any other `InvalidStringLiteral` is
@@ -10,7 +20,7 @@
 - **(SOURCE BREAKING)** Check the escapes in the search string of an inline `[FIND '...']` as Salesforce does ([#201](https://github.com/apex-dev-tools/apex-parser/issues/201))
   - The Apex escapes, such as `\n` and `\u0041`, are now accepted in the search string. They were previously a syntax error, `missing ':'`
   - A backslash before a SOSL reserved character, such as `\?` or `\-`, is now reported with `invalid string literal <text>`, as are the space escape and the `LIKE` escapes. Salesforce rejects all of these. The reserved character escapes previously parsed with no error
-  - A `FindLiteral` token is now formed whatever escapes the string holds, and one error is reported at it. The tree no longer holds a `boundExpression` in place of a search string with a rejected escape
+  - The search string is now kept in the tree whatever escapes it holds, and one error is reported for it. The tree no longer holds a `boundExpression` in place of a search string with a rejected escape
   - White space between `FIND` and the string is now optional, as in `[FIND'acme']`
   - The brace form, `FindLiteralAlt`, is unchanged
 - Fix `ApexSyntaxError.message` being `undefined` in the npm package. The error thrown by `createParser(source, true)`, or by `ThrowingErrorListener`, now carries the syntax error text in `message`, in `String(error)` and in the first line of `stack`. `line` and `column` were already correct ([#207](https://github.com/apex-dev-tools/apex-parser/issues/207))

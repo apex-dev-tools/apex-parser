@@ -263,27 +263,10 @@ LISTVIEW                  : 'listview';
 HIGHLIGHT                 : 'highlight';
 SPELL_CORRECTION          : 'spell_correction';
 
-/* The opening of an inline SOSL query, up to the end of its search string. The platform reads the
-   search string as it does a query string value: the Apex escapes are accepted, without the space
-   escape, and a backslash before a SOSL reserved character is not. The lexer takes a backslash with
-   any one character, so the token is formed whatever the string holds, and the action on soslLiteral
-   reports a bad escape or a raw line break. White space before the string is optional. A comment
-   there is rejected by the platform, and here it stops the token from matching. */
-FindLiteral
-    :   '[' WS? 'find' WS? '\'' FindCharacters? '\''
-    ;
-
-fragment
-FindCharacters
-    :   FindCharacter+
-    ;
-
-fragment
-FindCharacter
-    :   ~['\\]
-    |   '\\' .
-    ;
-
+/* The opening of the brace form of a SOSL query, which is the API format, up to the end of its
+   search term. The quote form used inline in Apex has no token of its own. Its opening is LBRACK
+   and FIND, its search string is one of the single-quoted string tokens, and soslLiteral checks
+   that string by position. */
 FindLiteralAlt
     :   '[' WS? 'find' WS '{' FindCharactersAlt? '}'
     ;

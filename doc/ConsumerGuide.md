@@ -107,7 +107,7 @@ The lexer cannot tell where a string sits, so each token is named for what the s
 | `LikeEscapeStringLiteral` | The `LIKE` escapes `\_` or `\%`                            | Reported | Valid directly after `LIKE`, unless it uses `\s`. Reported elsewhere |
 | `InvalidStringLiteral`    | An escape that is valid nowhere, such as `\q` or `\u00`    | Reported | Reported                                                             |
 
-A string that fits more than one row takes the lowest one. A line break together with a `LIKE` escape gives a `LikeEscapeStringLiteral`, and any invalid escape gives an `InvalidStringLiteral`. So an `InvalidStringLiteral` can hold a raw CR or LF as well. In Apex either of these two tokens is reported with the line break message when it holds one, as Salesforce reports it. "In Apex" includes a `switch` `when` value, an annotation value and a string inside a query bind such as `WHERE Name = :('a' + b)`.
+A string that fits more than one row takes the lowest one. A line break together with a `LIKE` escape gives a `LikeEscapeStringLiteral`, and any invalid escape gives an `InvalidStringLiteral`. So an `InvalidStringLiteral` can hold a raw CR or LF as well. In Apex either of these two tokens is reported with the line break message when it holds one, as Salesforce reports it. "In Apex" includes a `switch` `when` value, an annotation value and a string inside a query bind such as `WHERE Name = :('a' + b)`. The `FIND` search string is a SOQL or SOSL value with a rule of its own, which is that a raw CR or LF is reported there too.
 
 "Reported" means the parser sends one error to the listener and keeps the token in the tree. That is what makes rule 3 work. If nothing was reported, every string token in the tree is in a "Valid" cell. The one exception is the three unchecked positions described under [Where strings appear](#where-strings-appear).
 
@@ -214,12 +214,15 @@ These are the contexts that carry the string accessors.
 | `WhereFieldExpressionContext` | The `FORMULA('...')` argument                                                       | All but `MultilineStringLiteral()` |
 | `QueryOptionContext`          | The `SET OPTIONS` `dataspace` value                                                 | All but `MultilineStringLiteral()` |
 | `SoqlFunctionContext`         | The `DISTANCE` unit                                                                 | All five                           |
+| `SoslLiteralContext`          | The `FIND` search string                                                            | All five                           |
 | `SoslWithClauseContext`       | `WITH DIVISION`, `WITH NETWORK =`, `WITH PRICEBOOKID` and `WITH METADATA` values    | All five                           |
 | `NetworkListContext`          | `WITH NETWORK IN (...)` values                                                      | All five                           |
 
 The `DISTANCE` unit and the `WITH METADATA` and `WITH NETWORK` values are not escape checked, because Salesforce does not check them when it compiles the query. An `InvalidStringLiteral` or a `LikeEscapeStringLiteral` can sit there with no error reported. Such a query compiles and then fails when it runs, so a tool that wants to flag it needs to look at the token type at these positions.
 
-The search string of `[FIND '...' ...]` is not one of the five tokens. It is part of the `FindLiteral` token, whose text starts at the `[`, and is read from `SoslLiteralContext.FindLiteral()`. A rejected escape or a raw line break in it is reported with the same messages as for a string token, at the start of the `FindLiteral`, which is the `[`. The README has the rules under [SOSL FIND search string](../README.md#sosl-find-search-string).
+The search string of `[FIND '...' ...]` is one of the five tokens as well, and is read from `SoslLiteralContext`. It has two rules of its own. A raw line break is reported there, where the other query string values allow it, and so is any escape that is not an Apex one. That includes the space escape, so a `StringLiteral` can be the token at a reported search string. The error is at the string token. The README has the rules under [SOSL FIND search string](../README.md#sosl-find-search-string).
+
+Earlier versions read this string from a `FindLiteral` token, whose text started at the `[`. That token no longer exists. Code that called `SoslLiteralContext.FindLiteral()` needs to read the string accessors, and it no longer has to strip the bracket and keyword from the text.
 
 ### Finding strings by token type
 

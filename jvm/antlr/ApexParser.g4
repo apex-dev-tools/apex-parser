@@ -92,39 +92,37 @@ private void reportMultilineStringInQuery(Token token) {
 /**
  * Reports a single-quoted string holding a raw CR or LF that is used as an
  * Apex string. That is a LineBreakStringLiteral, or an InvalidStringLiteral or
- * LikeEscapeStringLiteral with a line break in it. The platform accepts the
- * line break only in a SOQL or SOSL string value, and those positions do not
- * report it. The token stays in the tree so parsing can continue past it.
+ * LikeEscapeStringLiteral with a line break in it. It is also used for the
+ * search string of a FIND, where the platform rejects the line break too. The
+ * platform accepts it in the other SOQL and SOSL string values, and those
+ * positions do not report it. The token stays in the tree so parsing can
+ * continue past it.
  */
 private void reportLineBreakString(Token token) {
     notifyErrorListeners(token, "line breaks are not allowed in string literals", null);
 }
 
 /**
- * Checks the search string of a FIND '...' literal, which is part of the
- * FindLiteral token. The platform reads it as a query string value. It rejects
- * a raw CR or LF, and it rejects any escape other than the Apex ones, which
- * leaves out the space escape and a backslash before a SOSL reserved
- * character. One error is reported, and a line break takes precedence as it
- * does on the platform. The token text starts with the bracket, the FIND
- * keyword and white space, which can hold a line break, so only the text from
- * the opening quote is checked.
+ * Checks the search string of a FIND '...' literal, which is any of the
+ * single-quoted string tokens. The platform reads it as a query string value,
+ * with one difference. It rejects a raw CR or LF, and it rejects any escape
+ * other than the Apex ones, which leaves out the space escape, the LIKE
+ * escapes and a backslash before a SOSL reserved character. The token type
+ * does not settle this, since a StringLiteral can hold the space escape, so
+ * the text is checked. One error is reported, and a line break takes
+ * precedence as it does on the platform.
  */
 private void reportFindString(Token token) {
     String text = token.getText();
-    String literal = text.substring(text.indexOf('\''));
-    if (literal.indexOf('\n') >= 0 || literal.indexOf('\r') >= 0) {
-        reportLineBreakString(token);
-    } else if (hasInvalidFindEscape(literal)) {
-        notifyErrorListeners(token, "invalid string literal " + literal, null);
-    }
+    if (text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0) reportLineBreakString(token);
+    else if (hasInvalidFindEscape(text)) reportInvalidString(token);
 }
 
 /**
- * True if the search string of a FindLiteral, given from its opening quote,
- * holds an escape the platform rejects. The lexer takes a backslash with any
- * one character, so the character after a backslash is always part of the
- * escape. The lexer is case insensitive, as the platform is here.
+ * True if the text of a FIND search string token holds an escape the platform
+ * rejects. A backslash always starts an escape in these tokens, so the
+ * character after one is always part of the escape. The lexer is case
+ * insensitive, as the platform is here.
  */
 private boolean hasInvalidFindEscape(String literal) {
     for (int i = 0; i < literal.length() - 1; i++) {

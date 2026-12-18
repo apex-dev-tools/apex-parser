@@ -143,8 +143,8 @@ const reported: Reported[] = [
   ],
   ["annotation value", inClass(`@SuppressWarnings(${LF}) void n() { }`), LF],
   ["bind in a SOQL WHERE", soql(`Name = :(${LF})`), LF],
-  ["FIND string, LF", find("[FIND 'ac\nme'"), "[FIND 'ac\nme'"],
-  ["FIND string, bare CR", find("[FIND 'ac\rme'"), "[FIND 'ac\rme'"],
+  ["FIND string, LF", find("[FIND 'ac\nme'"), "'ac\nme'"],
+  ["FIND string, bare CR", find("[FIND 'ac\rme'"), "'ac\rme'"],
 ];
 
 test.each(reported)(

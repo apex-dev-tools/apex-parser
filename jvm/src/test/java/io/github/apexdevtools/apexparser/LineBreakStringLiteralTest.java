@@ -227,12 +227,8 @@ public class LineBreakStringLiteralTest {
         LF
       ),
       Arguments.of("bind in a SOQL WHERE", soql("Name = :(" + LF + ")"), LF),
-      Arguments.of("FIND string, LF", find("[FIND 'ac\nme'"), "[FIND 'ac\nme'"),
-      Arguments.of(
-        "FIND string, bare CR",
-        find("[FIND 'ac\rme'"),
-        "[FIND 'ac\rme'"
-      )
+      Arguments.of("FIND string, LF", find("[FIND 'ac\nme'"), "'ac\nme'"),
+      Arguments.of("FIND string, bare CR", find("[FIND 'ac\rme'"), "'ac\rme'")
     );
   }
 

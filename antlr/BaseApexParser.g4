@@ -895,9 +895,10 @@ soqlId
     : id;
 
 // SOSL
+// The search string is one of the single-quoted string tokens, so white space and comments can sit
+// around the bracket, the keyword and the string as they can anywhere else.
 soslLiteral
-    : find=FindLiteral {this.reportFindString($find);} soslClauses RBRACK
-    | LBRACK FIND boundExpression soslClauses RBRACK
+    : LBRACK FIND (findString=(StringLiteral | LineBreakStringLiteral | InvalidStringLiteral | LikeEscapeStringLiteral) {this.reportFindString($findString);} | multilineString=MultilineStringLiteral {this.reportMultilineStringInQuery($multilineString);} | boundExpression) soslClauses RBRACK
     ;
 
 soslLiteralAlt

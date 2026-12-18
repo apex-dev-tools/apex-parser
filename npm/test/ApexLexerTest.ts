@@ -217,10 +217,10 @@ test("Multi-line string: unterminated literal produces a lexer error", () => {
   expect(errors).toBeGreaterThan(0);
 });
 
-// A multiline literal that the platform rejects forms no MultilineStringLiteral.
-// Its text is lexed some other way, which since #210 can be as single-quoted
-// strings with no lexer error, and parsing it then gives a syntax error. #211
-// is to make that one error at the literal.
+// A triple-quoted source that does not close, or has no line break after its
+// opening quotes, forms no multiline token of either kind. Its text is lexed
+// some other way, which since #210 can be as single-quoted strings with no
+// lexer error, and parsing it then gives a syntax error.
 function expectRejectedMultiline(source: string): void {
   const { tokens } = lex(source);
   expect(
@@ -236,10 +236,29 @@ function expectRejectedMultiline(source: string): void {
   expect(errorCounter.getNumErrors()).toBeGreaterThan(0);
 }
 
+// A closed multiline literal with a backslash the platform rejects is one
+// InvalidMultilineStringLiteral, and the parser reports it once at the literal
+// (#211).
+function expectInvalidMultiline(source: string): void {
+  const { tokens, errors } = lex(source);
+  expect(errors).toBe(0);
+  expect(tokens.tokens.length).toBe(2);
+  expect(tokens.tokens[0].type).toBe(ApexLexer.InvalidMultilineStringLiteral);
+  expect(tokens.tokens[0].text).toBe(source);
+
+  const { parser, errorCounter } = createLexerAndParser(
+    "public class C { String s = " + source + "; }"
+  );
+  parser.compilationUnit();
+  expect(errorCounter.errors).toEqual([
+    { line: 1, column: 28, msg: "invalid string literal " + source },
+  ]);
+}
+
 test("Multi-line string: invalid backslash escape is a syntax error", () => {
   // Apex platform rejects '\q' in both single- and triple-quoted strings.
   // A bare backslash in the body must form a valid EscapeSequence.
-  expectRejectedMultiline("'''\ninvalid \\q here\n'''");
+  expectInvalidMultiline("'''\ninvalid \\q here\n'''");
 });
 
 test.each(["\n", "\r\n", "\r"])(
@@ -318,11 +337,16 @@ test.each(["\n", "\r\n", "\r"])(
 test.each([
   "'''\nhello \\\nworld", // Missing closing delimiter after a continuation.
   "'''\nhello \\", // Dangling backslash at EOF.
-  "'''\nhello \\\n\\q'''", // Continuation must not admit unknown escapes.
   "'''hello \\\nworld'''", // Opening newline is still required.
-  "'''\nhello \\\\\\q'''", // Escaped backslash followed by an invalid escape.
 ])("Rejected continuation source is a syntax error: %j", source => {
   expectRejectedMultiline(source);
+});
+
+test.each([
+  "'''\nhello \\\n\\q'''", // Continuation must not admit unknown escapes.
+  "'''\nhello \\\\\\q'''", // Escaped backslash followed by an invalid escape.
+])("Invalid escape beside a continuation is reported once: %j", source => {
+  expectInvalidMultiline(source);
 });
 
 test("Multi-line continuation: bare CR body with platform-valid LF opening", () => {
@@ -361,7 +385,7 @@ test.each([
 test.each(["'''\nhello \\ \tx\nworld'''", "'''\nhello \\\u00a0\nworld'''"])(
   "Multiline continuation rejects nontrailing whitespace and NBSP: %j",
   source => {
-    expectRejectedMultiline(source);
+    expectInvalidMultiline(source);
   }
 );
 

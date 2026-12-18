@@ -256,6 +256,7 @@ literal
     | likeEscape=LikeEscapeStringLiteral {this.reportInvalidApexString($likeEscape);}
     | lineBreakString=LineBreakStringLiteral {this.reportLineBreakString($lineBreakString);}
     | MultilineStringLiteral
+    | invalidMultilineString=InvalidMultilineStringLiteral {this.reportInvalidString($invalidMultilineString);}
     | BooleanLiteral
     | NULL
     ;
@@ -357,6 +358,7 @@ whenLiteral
     | likeEscape=LikeEscapeStringLiteral {this.reportInvalidApexString($likeEscape);}
     | lineBreakString=LineBreakStringLiteral {this.reportLineBreakString($lineBreakString);}
     | MultilineStringLiteral
+    | invalidMultilineString=InvalidMultilineStringLiteral {this.reportInvalidString($invalidMultilineString);}
     | NULL
     | qualifiedName
     // Salesforce tolerates paren pairs around each literal,
@@ -672,7 +674,7 @@ soqlFunction
     | WEEK_IN_MONTH LPAREN dateFieldName RPAREN
     | WEEK_IN_YEAR LPAREN dateFieldName RPAREN
     | FIELDS LPAREN soqlFieldsParameter RPAREN
-    | DISTANCE LPAREN locationValue COMMA locationValue COMMA (StringLiteral | LineBreakStringLiteral | InvalidStringLiteral | LikeEscapeStringLiteral | multilineString=MultilineStringLiteral {this.reportMultilineStringInQuery($multilineString);}) RPAREN
+    | DISTANCE LPAREN locationValue COMMA locationValue COMMA (StringLiteral | LineBreakStringLiteral | InvalidStringLiteral | LikeEscapeStringLiteral | multilineString=(MultilineStringLiteral | InvalidMultilineStringLiteral) {this.reportMultilineStringInQuery($multilineString);}) RPAREN
     | GROUPING LPAREN fieldName RPAREN
     | CONVERT_CURRENCY LPAREN fieldName RPAREN
     ;
@@ -748,7 +750,7 @@ value
     | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);}
     | lineBreakString=LineBreakStringLiteral {this.reportSpaceEscape($lineBreakString);}
     | likeEscape=LikeEscapeStringLiteral {this.reportLikeEscapeString($likeEscape);}
-    | multilineString=MultilineStringLiteral {this.reportMultilineStringInQuery($multilineString);}
+    | multilineString=(MultilineStringLiteral | InvalidMultilineStringLiteral) {this.reportMultilineStringInQuery($multilineString);}
     | DateLiteral
     | TimeLiteral
     | DateTimeLiteral
@@ -898,7 +900,7 @@ soqlId
 // The search string is one of the single-quoted string tokens, so white space and comments can sit
 // around the bracket, the keyword and the string as they can anywhere else.
 soslLiteral
-    : LBRACK FIND (findString=(StringLiteral | LineBreakStringLiteral | InvalidStringLiteral | LikeEscapeStringLiteral) {this.reportFindString($findString);} | multilineString=MultilineStringLiteral {this.reportMultilineStringInQuery($multilineString);} | boundExpression) soslClauses RBRACK
+    : LBRACK FIND (findString=(StringLiteral | LineBreakStringLiteral | InvalidStringLiteral | LikeEscapeStringLiteral) {this.reportFindString($findString);} | multilineString=(MultilineStringLiteral | InvalidMultilineStringLiteral) {this.reportMultilineStringInQuery($multilineString);} | boundExpression) soslClauses RBRACK
     ;
 
 soslLiteralAlt
@@ -914,13 +916,13 @@ soslClauses
     ;
 
 soslWithClause
-    : WITH DIVISION ASSIGN (queryString=StringLiteral {this.reportSpaceEscape($queryString);} | lineBreakString=LineBreakStringLiteral {this.reportSpaceEscape($lineBreakString);} | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | likeEscape=LikeEscapeStringLiteral {this.reportInvalidString($likeEscape);} | multilineString=MultilineStringLiteral {this.reportMultilineStringInQuery($multilineString);} | boundExpression)
+    : WITH DIVISION ASSIGN (queryString=StringLiteral {this.reportSpaceEscape($queryString);} | lineBreakString=LineBreakStringLiteral {this.reportSpaceEscape($lineBreakString);} | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | likeEscape=LikeEscapeStringLiteral {this.reportInvalidString($likeEscape);} | multilineString=(MultilineStringLiteral | InvalidMultilineStringLiteral) {this.reportMultilineStringInQuery($multilineString);} | boundExpression)
     | WITH DATA CATEGORY filteringExpression
     | WITH SNIPPET (LPAREN TARGET_LENGTH ASSIGN IntegerLiteral RPAREN)?
     | WITH NETWORK IN LPAREN networkList RPAREN
-    | WITH NETWORK ASSIGN (StringLiteral | LineBreakStringLiteral | InvalidStringLiteral | LikeEscapeStringLiteral | multilineString=MultilineStringLiteral {this.reportMultilineStringInQuery($multilineString);})
-    | WITH PRICEBOOKID ASSIGN (queryString=StringLiteral {this.reportSpaceEscape($queryString);} | lineBreakString=LineBreakStringLiteral {this.reportSpaceEscape($lineBreakString);} | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | likeEscape=LikeEscapeStringLiteral {this.reportInvalidString($likeEscape);} | multilineString=MultilineStringLiteral {this.reportMultilineStringInQuery($multilineString);})
-    | WITH METADATA ASSIGN (StringLiteral | LineBreakStringLiteral | InvalidStringLiteral | LikeEscapeStringLiteral | multilineString=MultilineStringLiteral {this.reportMultilineStringInQuery($multilineString);})
+    | WITH NETWORK ASSIGN (StringLiteral | LineBreakStringLiteral | InvalidStringLiteral | LikeEscapeStringLiteral | multilineString=(MultilineStringLiteral | InvalidMultilineStringLiteral) {this.reportMultilineStringInQuery($multilineString);})
+    | WITH PRICEBOOKID ASSIGN (queryString=StringLiteral {this.reportSpaceEscape($queryString);} | lineBreakString=LineBreakStringLiteral {this.reportSpaceEscape($lineBreakString);} | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | likeEscape=LikeEscapeStringLiteral {this.reportInvalidString($likeEscape);} | multilineString=(MultilineStringLiteral | InvalidMultilineStringLiteral) {this.reportMultilineStringInQuery($multilineString);})
+    | WITH METADATA ASSIGN (StringLiteral | LineBreakStringLiteral | InvalidStringLiteral | LikeEscapeStringLiteral | multilineString=(MultilineStringLiteral | InvalidMultilineStringLiteral) {this.reportMultilineStringInQuery($multilineString);})
     | WITH HIGHLIGHT
     | WITH SPELL_CORRECTION ASSIGN (BooleanLiteral | boundExpression)
     | WITH USER_MODE
@@ -960,7 +962,7 @@ updateType
     : TRACKING | VIEWSTAT;
 
 networkList
-    : (StringLiteral | LineBreakStringLiteral | InvalidStringLiteral | LikeEscapeStringLiteral | multilineString=MultilineStringLiteral {this.reportMultilineStringInQuery($multilineString);}) (COMMA networkList)?
+    : (StringLiteral | LineBreakStringLiteral | InvalidStringLiteral | LikeEscapeStringLiteral | multilineString=(MultilineStringLiteral | InvalidMultilineStringLiteral) {this.reportMultilineStringInQuery($multilineString);}) (COMMA networkList)?
     ;
 
 soslId

@@ -280,16 +280,29 @@ public class ApexLexerTest {
     assertTrue(lc.getValue().getNumErrors() > 0);
   }
 
+  // A multiline literal that the platform rejects forms no
+  // MultilineStringLiteral. Its text is lexed some other way, which since #210
+  // can be as single-quoted strings with no lexer error, and parsing it then
+  // gives a syntax error. #211 is to make that one error at the literal.
+  private static void assertRejectedMultiline(String source) {
+    Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(source);
+    CommonTokenStream tokens = new CommonTokenStream(lc.getKey());
+    tokens.fill();
+    for (Token token : tokens.getTokens()) {
+      assertTrue(token.getType() != ApexLexer.MultilineStringLiteral);
+    }
+
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pairAndCounter =
+      createLexerAndParser("public class C { String s = " + source + "; }");
+    pairAndCounter.getKey().getParser().compilationUnit();
+    assertTrue(pairAndCounter.getValue().getNumErrors() > 0);
+  }
+
   @Test
   void testMultilineStringInvalidEscape() {
     // Apex platform rejects '\q' in both single- and triple-quoted strings.
     // A bare backslash in the body must form a valid EscapeSequence.
-    Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(
-      "'''\ninvalid \\q here\n'''"
-    );
-    CommonTokenStream tokens = new CommonTokenStream(lc.getKey());
-    tokens.fill();
-    assertTrue(lc.getValue().getNumErrors() > 0);
+    assertRejectedMultiline("'''\ninvalid \\q here\n'''");
   }
 
   @ParameterizedTest
@@ -356,11 +369,19 @@ public class ApexLexerTest {
   @ParameterizedTest
   @ValueSource(strings = { "\n", "\r\n", "\r" })
   void testOrdinaryStringBackslashNewlineBoundaries(String newline) {
-    Map.Entry<ApexLexer, SyntaxErrorCounter> invalid = createLexer(
-      "'hello \\" + newline + "world'"
+    // A backslash before a raw line break is not an escape, so the string is
+    // an InvalidStringLiteral (#210).
+    String invalid = "'hello \\" + newline + "world'";
+    Map.Entry<ApexLexer, SyntaxErrorCounter> rejected = createLexer(invalid);
+    CommonTokenStream rejectedTokens = new CommonTokenStream(rejected.getKey());
+    rejectedTokens.fill();
+    assertEquals(0, rejected.getValue().getNumErrors());
+    assertEquals(
+      ApexLexer.InvalidStringLiteral,
+      rejectedTokens.get(0).getType()
     );
-    new CommonTokenStream(invalid.getKey()).fill();
-    assertTrue(invalid.getValue().getNumErrors() > 0);
+    assertEquals(invalid, rejectedTokens.get(0).getText());
+
     String source = "'hello \\\\" + newline + "world'";
     Map.Entry<ApexLexer, SyntaxErrorCounter> valid = createLexer(source);
     CommonTokenStream tokens = new CommonTokenStream(valid.getKey());
@@ -382,9 +403,7 @@ public class ApexLexerTest {
     }
   )
   void testRejectedContinuations(String source) {
-    Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(source);
-    new CommonTokenStream(lc.getKey()).fill();
-    assertTrue(lc.getValue().getNumErrors() > 0);
+    assertRejectedMultiline(source);
   }
 
   @Test
@@ -435,20 +454,22 @@ public class ApexLexerTest {
     strings = { "'''\nhello \\ \tx\nworld'''", "'''\nhello \\\u00a0\nworld'''" }
   )
   void testContinuationRejectsNontrailingWhitespaceAndNBSP(String source) {
-    Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(source);
-    new CommonTokenStream(lc.getKey()).fill();
-    assertTrue(lc.getValue().getNumErrors() > 0);
+    assertRejectedMultiline(source);
   }
 
   @ParameterizedTest
   @ValueSource(strings = { "\n", "\r\n", "\r" })
   void testOrdinaryStringsRejectSpacedContinuation(String newline) {
+    // There is no continuation in an ordinary string, so the backslash starts
+    // an invalid escape and the string is an InvalidStringLiteral (#210).
     for (String whitespace : new String[] { " ", "\t", " \t " }) {
-      Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(
-        "'hello \\" + whitespace + newline + "world'"
-      );
-      new CommonTokenStream(lc.getKey()).fill();
-      assertTrue(lc.getValue().getNumErrors() > 0);
+      String source = "'hello \\" + whitespace + newline + "world'";
+      Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(source);
+      CommonTokenStream tokens = new CommonTokenStream(lc.getKey());
+      tokens.fill();
+      assertEquals(0, lc.getValue().getNumErrors());
+      assertEquals(ApexLexer.InvalidStringLiteral, tokens.get(0).getType());
+      assertEquals(source, tokens.get(0).getText());
     }
   }
 

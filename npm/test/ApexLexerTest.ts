@@ -217,11 +217,29 @@ test("Multi-line string: unterminated literal produces a lexer error", () => {
   expect(errors).toBeGreaterThan(0);
 });
 
-test("Multi-line string: invalid backslash escape produces a lexer error", () => {
+// A multiline literal that the platform rejects forms no MultilineStringLiteral.
+// Its text is lexed some other way, which since #210 can be as single-quoted
+// strings with no lexer error, and parsing it then gives a syntax error. #211
+// is to make that one error at the literal.
+function expectRejectedMultiline(source: string): void {
+  const { tokens } = lex(source);
+  expect(
+    tokens.tokens.every(
+      token => token.type !== ApexLexer.MultilineStringLiteral
+    )
+  ).toBe(true);
+
+  const { parser, errorCounter } = createLexerAndParser(
+    "public class C { String s = " + source + "; }"
+  );
+  parser.compilationUnit();
+  expect(errorCounter.getNumErrors()).toBeGreaterThan(0);
+}
+
+test("Multi-line string: invalid backslash escape is a syntax error", () => {
   // Apex platform rejects '\q' in both single- and triple-quoted strings.
   // A bare backslash in the body must form a valid EscapeSequence.
-  const { errors } = lex("'''\ninvalid \\q here\n'''");
-  expect(errors).toBeGreaterThan(0);
+  expectRejectedMultiline("'''\ninvalid \\q here\n'''");
 });
 
 test.each(["\n", "\r\n", "\r"])(
@@ -280,7 +298,14 @@ test.each(["\n", "\r\n", "\r"])(
 test.each(["\n", "\r\n", "\r"])(
   "Ordinary strings retain backslash boundaries before %j",
   newline => {
-    expect(lex("'hello \\" + newline + "world'").errors).toBeGreaterThan(0);
+    // A backslash before a raw line break is not an escape, so the string is
+    // an InvalidStringLiteral (#210).
+    const invalid = "'hello \\" + newline + "world'";
+    const rejected = lex(invalid);
+    expect(rejected.errors).toBe(0);
+    expect(rejected.tokens.tokens[0].type).toBe(ApexLexer.InvalidStringLiteral);
+    expect(rejected.tokens.tokens[0].text).toBe(invalid);
+
     const source = "'hello \\\\" + newline + "world'";
     const { tokens, errors } = lex(source);
     // A raw line break makes the string a LineBreakStringLiteral (#191).
@@ -296,8 +321,8 @@ test.each([
   "'''\nhello \\\n\\q'''", // Continuation must not admit unknown escapes.
   "'''hello \\\nworld'''", // Opening newline is still required.
   "'''\nhello \\\\\\q'''", // Escaped backslash followed by an invalid escape.
-])("Rejected continuation source reports lexer errors: %j", source => {
-  expect(lex(source).errors).toBeGreaterThan(0);
+])("Rejected continuation source is a syntax error: %j", source => {
+  expectRejectedMultiline(source);
 });
 
 test("Multi-line continuation: bare CR body with platform-valid LF opening", () => {
@@ -336,17 +361,21 @@ test.each([
 test.each(["'''\nhello \\ \tx\nworld'''", "'''\nhello \\\u00a0\nworld'''"])(
   "Multiline continuation rejects nontrailing whitespace and NBSP: %j",
   source => {
-    expect(lex(source).errors).toBeGreaterThan(0);
+    expectRejectedMultiline(source);
   }
 );
 
 test.each(["\n", "\r\n", "\r"])(
   "Ordinary strings reject spaced continuation before %j",
   newline => {
+    // There is no continuation in an ordinary string, so the backslash starts
+    // an invalid escape and the string is an InvalidStringLiteral (#210).
     for (const whitespace of [" ", "\t", " \t "]) {
-      expect(
-        lex("'hello \\" + whitespace + newline + "world'").errors
-      ).toBeGreaterThan(0);
+      const source = "'hello \\" + whitespace + newline + "world'";
+      const { tokens, errors } = lex(source);
+      expect(errors).toBe(0);
+      expect(tokens.tokens[0].type).toBe(ApexLexer.InvalidStringLiteral);
+      expect(tokens.tokens[0].text).toBe(source);
     }
   }
 );

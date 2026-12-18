@@ -388,12 +388,16 @@ LikeEscapeStringLiteral
     :   '\'' ( StringCharacter | LikeEscapeSequence | [\r\n] )* '\''
     ;
 
-// Retain malformed single-line string literals as parser-owned tokens so
-// consumers can report the lexical error without losing the surrounding tree.
-// StringLiteral remains first: valid escapes therefore retain their existing
-// token type when both rules match the same source span.
+// Any other single-quoted string, which is one that holds an escape none of the
+// rules above know. It is kept as a token so the parser can report it by
+// position without losing the surrounding tree. The rule takes a backslash with
+// any one character, and any other character but a quote, so a quoted string
+// always forms a token. That includes a raw CR or LF, alone or after a
+// backslash, so this token can hold a line break as the two above can.
+// Declared last: the rules above match the same span for any string they
+// take, and the first declared wins, so those strings keep their token types.
 InvalidStringLiteral
-    :   '\'' ( EscapeSequence | '\\' ~[\r\n] | ~['\\\r\n] )* '\''
+    :   '\'' ( '\\' . | ~['\\] )* '\''
     ;
 
 fragment

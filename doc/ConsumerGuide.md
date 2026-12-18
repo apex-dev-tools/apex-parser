@@ -107,7 +107,7 @@ The lexer cannot tell where a string sits, so each token is named for what the s
 | `LikeEscapeStringLiteral` | The `LIKE` escapes `\_` or `\%`                            | Reported | Valid directly after `LIKE`, unless it uses `\s`. Reported elsewhere |
 | `InvalidStringLiteral`    | An escape that is valid nowhere, such as `\q` or `\u00`    | Reported | Reported                                                             |
 
-A string that fits more than one row takes the lowest one. A line break together with a `LIKE` escape gives a `LikeEscapeStringLiteral`, and any invalid escape gives an `InvalidStringLiteral`. "In Apex" includes a `switch` `when` value, an annotation value and a string inside a query bind such as `WHERE Name = :('a' + b)`.
+A string that fits more than one row takes the lowest one. A line break together with a `LIKE` escape gives a `LikeEscapeStringLiteral`, and any invalid escape gives an `InvalidStringLiteral`. So an `InvalidStringLiteral` can hold a raw CR or LF as well. In Apex either of these two tokens is reported with the line break message when it holds one, as Salesforce reports it. "In Apex" includes a `switch` `when` value, an annotation value and a string inside a query bind such as `WHERE Name = :('a' + b)`.
 
 "Reported" means the parser sends one error to the listener and keeps the token in the tree. That is what makes rule 3 work. If nothing was reported, every string token in the tree is in a "Valid" cell. The one exception is the three unchecked positions described under [Where strings appear](#where-strings-appear).
 

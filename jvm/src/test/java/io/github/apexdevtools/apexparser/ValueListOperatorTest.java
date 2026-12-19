@@ -34,12 +34,17 @@ import org.junit.jupiter.params.provider.MethodSource;
 // The platform accepts a parenthesised list of values directly after IN, NOT
 // IN, INCLUDES and EXCLUDES only (#213). After any other comparison operator,
 // or inside an accepted list, the list is kept in the tree and reported once
-// by the parser. A list inside a reported list is not reported again. The
-// platform results behind these cases are in that issue and its pull request.
+// by the parser. A list inside a reported list is not reported again. A
+// parenthesised subquery is treated the same way, and the platform accepts it
+// directly after IN and NOT IN only. The platform results behind these cases
+// are in that issue and its pull request.
 public class ValueListOperatorTest {
 
   private static final String MESSAGE =
     "a list of values is only allowed after IN, NOT IN, INCLUDES or EXCLUDES";
+  private static final String SUBQUERY_MESSAGE =
+    "a subquery is only allowed after IN or NOT IN";
+  private static final String SUBQUERY = "(SELECT AccountId FROM Contact)";
 
   private static String inClass(String body) {
     return "public class T {\n  " + body + "\n  Integer after = 1;\n}";
@@ -269,6 +274,14 @@ public class ValueListOperatorTest {
         "IN with a subquery",
         soql("Id IN (SELECT AccountId FROM Contact)")
       ),
+      Arguments.of(
+        "NOT IN with a subquery",
+        soql("Id NOT IN (SELECT AccountId FROM Contact)")
+      ),
+      Arguments.of(
+        "a list inside a subquery",
+        soql("Id IN (SELECT AccountId FROM Contact WHERE Name IN ('a'))")
+      ),
       Arguments.of("IN with a bind", soql("Name IN :names")),
       Arguments.of("= with a parenthesised bind", soql("Name = :(x)")),
       Arguments.of(
@@ -284,6 +297,80 @@ public class ValueListOperatorTest {
     Parsed parsed = new Parsed(source, false);
 
     assertEquals(Collections.emptyList(), parsed.errorSummaries());
+    assertEquals(stripped(source), stripped(parsed.context.getText()));
+  }
+
+  // name, condition, the text that starts at the reported parenthesis, message
+  static Stream<Arguments> subqueryCases() {
+    return Stream.of(
+      Arguments.of("after =", "Id = " + SUBQUERY, SUBQUERY, SUBQUERY_MESSAGE),
+      Arguments.of("after !=", "Id != " + SUBQUERY, SUBQUERY, SUBQUERY_MESSAGE),
+      Arguments.of(
+        "after LIKE",
+        "Name LIKE " + SUBQUERY,
+        SUBQUERY,
+        SUBQUERY_MESSAGE
+      ),
+      Arguments.of(
+        "after INCLUDES",
+        "Tags__c INCLUDES " + SUBQUERY,
+        SUBQUERY,
+        SUBQUERY_MESSAGE
+      ),
+      Arguments.of(
+        "after a comment",
+        "Id = /* c */ " + SUBQUERY,
+        SUBQUERY,
+        SUBQUERY_MESSAGE
+      ),
+      Arguments.of(
+        "inside an IN list",
+        "Id IN (" + SUBQUERY + ")",
+        SUBQUERY,
+        SUBQUERY_MESSAGE
+      ),
+      Arguments.of(
+        "after a value in an IN list",
+        "Id IN ('a', " + SUBQUERY + ")",
+        SUBQUERY,
+        SUBQUERY_MESSAGE
+      ),
+      Arguments.of(
+        "inside a rejected list",
+        "Id = (" + SUBQUERY + ")",
+        "(" + SUBQUERY + ")",
+        MESSAGE
+      ),
+      Arguments.of(
+        "two lists deep after IN",
+        "Id IN ((" + SUBQUERY + "))",
+        "(" + SUBQUERY + ")",
+        MESSAGE
+      ),
+      Arguments.of(
+        "a rejected list inside a subquery",
+        "Id IN (SELECT AccountId FROM Contact WHERE Name = ('a'))",
+        "('a')",
+        MESSAGE
+      )
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("subqueryCases")
+  void testSubqueryIsReportedOnce(
+    String name,
+    String condition,
+    String text,
+    String message
+  ) {
+    String source = soql(condition);
+    Parsed parsed = new Parsed(source, false);
+
+    assertEquals(
+      Collections.singletonList(errorAt(source, text, message)),
+      parsed.errorSummaries()
+    );
     assertEquals(stripped(source), stripped(parsed.context.getText()));
   }
 

@@ -56,28 +56,46 @@ private reportLikeEscapeString(token: Token): void {
  * Reports a parenthesised list of values where the platform does not take one.
  * It accepts a list directly after IN, NOT IN, INCLUDES and EXCLUDES only, so
  * a list after any other operator is reported, and so is a list inside an
- * accepted list. This runs before the list is consumed, when the current
- * context is the value that will hold it, LT(-1) is the on-channel token before
- * its opening parenthesis and LT(1) is the parenthesis. A list inside a
- * reported list is left alone, so there is one error for each outermost
- * rejected list. The list stays in the tree so parsing can continue past it.
+ * accepted list. The list stays in the tree so parsing can continue past it.
  */
 private reportValueListOperator(): void {
-    const enclosing = this._ctx.parentCtx;
-    let rejected: boolean;
-    if (!(enclosing instanceof ValueListContext)) {
-        rejected = !this.takesValueList(this._input.LT(-1));
-    } else if (enclosing.parentCtx?.parentCtx instanceof ValueListContext) {
-        // Two or more lists deep, so this list or one around it is reported.
-        rejected = false;
-    } else {
-        // Inside a list that is not in a list itself, which is reported
-        // unless it follows a list operator.
-        rejected = this.takesValueList(this.onChannelTokenBefore(enclosing.start));
-    }
-    if (rejected) {
+    if (this.isRejectedParenthesisedValue(true)) {
         this.notifyErrorListeners("a list of values is only allowed after IN, NOT IN, INCLUDES or EXCLUDES", this._input.LT(1), undefined);
     }
+}
+
+/**
+ * Reports a parenthesised subquery where the platform does not take one. It
+ * accepts a subquery directly after IN and NOT IN only, so one after any other
+ * operator is reported, and so is one inside an accepted list. The subquery
+ * stays in the tree so parsing can continue past it.
+ */
+private reportSubQueryOperator(): void {
+    if (this.isRejectedParenthesisedValue(false)) {
+        this.notifyErrorListeners("a subquery is only allowed after IN or NOT IN", this._input.LT(1), undefined);
+    }
+}
+
+/**
+ * True if the list or subquery about to be parsed as a value is one the
+ * platform rejects and no list around it has been reported. This runs before
+ * the opening parenthesis is consumed, when the current context is the value
+ * that will hold it, LT(-1) is the on-channel token before the parenthesis and
+ * LT(1) is the parenthesis. A value inside a reported list is left alone, so
+ * there is one error for each outermost rejected list or subquery.
+ */
+private isRejectedParenthesisedValue(isList: boolean): boolean {
+    const enclosing = this._ctx.parentCtx;
+    if (!(enclosing instanceof ValueListContext)) {
+        const operator = this._input.LT(-1);
+        if (isList) return !this.takesValueList(operator);
+        return operator == null || operator.type !== ApexParser.IN;
+    }
+    // Two or more lists deep, so a list around this value is reported.
+    if (enclosing.parentCtx?.parentCtx instanceof ValueListContext) return false;
+    // Inside a list that is not in a list itself, which is reported unless
+    // it follows a list operator.
+    return this.takesValueList(this.onChannelTokenBefore(enclosing.start));
 }
 
 private takesValueList(operator: Token | null): boolean {

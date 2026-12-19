@@ -756,13 +756,14 @@ value
     | DateTimeLiteral
     | dateFormula
     | IntegralCurrencyLiteral (DOT IntegerLiteral?)?
-    | LPAREN subQuery RPAREN
+    | {this.reportSubQueryOperator();} LPAREN subQuery RPAREN
     | {this.reportValueListOperator();} valueList
     | boundExpression
     ;
 
-// A list is a value only directly after IN, NOT IN, INCLUDES and EXCLUDES. The value rule takes
-// one after any operator, and inside another list, and reports it, so the query is still parsed.
+// A list is a value only directly after IN, NOT IN, INCLUDES and EXCLUDES, and a subquery only
+// directly after IN and NOT IN. The value rule takes either after any operator, and inside a
+// list, and reports it, so the query is still parsed.
 valueList
     : LPAREN value (COMMA value)* RPAREN;
 

@@ -216,6 +216,8 @@ White space around the keyword is optional in the brace form, so `[FIND{somethin
 
 Salesforce accepts a parenthesised list of values directly after `IN`, `NOT IN`, `INCLUDES` and `EXCLUDES` only. A list after any other comparison operator, as in `WHERE Name = ('a')` or `WHERE Name LIKE ('a%')`, is rejected, and so is a list inside a list, as in `WHERE Name IN (('a'))`. Such a list stays in the parse tree and the parser reports one syntax error at its opening parenthesis, `a list of values is only allowed after IN, NOT IN, INCLUDES or EXCLUDES`. The rest of the query is parsed as normal.
 
+A parenthesised subquery is handled the same way. Salesforce accepts one directly after `IN` and `NOT IN` only, so a subquery after any other operator, as in `WHERE Id = (SELECT AccountId FROM Contact)`, or inside a list, is reported with `a subquery is only allowed after IN or NOT IN`.
+
 ### Form feed characters
 
 Salesforce rejects a form feed between tokens, so the lexer does not take one as white space. It is reported as a lexer error, `token recognition error`, and the source around it is still parsed. A form feed inside a string or a comment is part of that token.

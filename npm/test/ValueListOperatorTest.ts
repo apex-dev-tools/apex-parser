@@ -22,8 +22,10 @@ import { createLexerAndParser } from "./SyntaxErrorCounter.js";
 // The platform accepts a parenthesised list of values directly after IN, NOT
 // IN, INCLUDES and EXCLUDES only (#213). After any other comparison operator,
 // or inside an accepted list, the list is kept in the tree and reported once
-// by the parser. A list inside a reported list is not reported again. The
-// platform results behind these cases are in that issue and its pull request.
+// by the parser. A list inside a reported list is not reported again. A
+// parenthesised subquery is treated the same way, and the platform accepts it
+// directly after IN and NOT IN only. The platform results behind these cases
+// are in that issue and its pull request.
 
 const MESSAGE =
   "a list of values is only allowed after IN, NOT IN, INCLUDES or EXCLUDES";
@@ -214,6 +216,11 @@ test.each([
   ["a comment before the list", soql("Name IN /* c */ ('a')")],
   ["a line break before the list", soql("Name IN\n('a')")],
   ["IN with a subquery", soql("Id IN (SELECT AccountId FROM Contact)")],
+  ["NOT IN with a subquery", soql("Id NOT IN (SELECT AccountId FROM Contact)")],
+  [
+    "a list inside a subquery",
+    soql("Id IN (SELECT AccountId FROM Contact WHERE Name IN ('a'))"),
+  ],
   ["IN with a bind", soql("Name IN :names")],
   ["= with a parenthesised bind", soql("Name = :(x)")],
   ["parenthesised conditions", soql("(Name = 'a') AND (Name IN ('b'))")],
@@ -221,6 +228,49 @@ test.each([
   const { context, errorCounter } = parse(source, "compilationUnit");
 
   expect(errorCounter.errors).toEqual([]);
+  expect(treeText(context)).toBe(stripped(source));
+});
+
+const SUBQUERY_MESSAGE = "a subquery is only allowed after IN or NOT IN";
+const SUBQUERY = "(SELECT AccountId FROM Contact)";
+
+// [name, condition, the text that starts at the reported parenthesis, message]
+test.each([
+  ["after =", `Id = ${SUBQUERY}`, SUBQUERY, SUBQUERY_MESSAGE],
+  ["after !=", `Id != ${SUBQUERY}`, SUBQUERY, SUBQUERY_MESSAGE],
+  ["after LIKE", `Name LIKE ${SUBQUERY}`, SUBQUERY, SUBQUERY_MESSAGE],
+  [
+    "after INCLUDES",
+    `Tags__c INCLUDES ${SUBQUERY}`,
+    SUBQUERY,
+    SUBQUERY_MESSAGE,
+  ],
+  ["after a comment", `Id = /* c */ ${SUBQUERY}`, SUBQUERY, SUBQUERY_MESSAGE],
+  ["inside an IN list", `Id IN (${SUBQUERY})`, SUBQUERY, SUBQUERY_MESSAGE],
+  [
+    "after a value in an IN list",
+    `Id IN ('a', ${SUBQUERY})`,
+    SUBQUERY,
+    SUBQUERY_MESSAGE,
+  ],
+  ["inside a rejected list", `Id = (${SUBQUERY})`, `(${SUBQUERY})`, MESSAGE],
+  [
+    "two lists deep after IN",
+    `Id IN ((${SUBQUERY}))`,
+    `(${SUBQUERY})`,
+    MESSAGE,
+  ],
+  [
+    "a rejected list inside a subquery",
+    "Id IN (SELECT AccountId FROM Contact WHERE Name = ('a'))",
+    "('a')",
+    MESSAGE,
+  ],
+])("Subquery is reported once: %s", (_name, condition, text, msg) => {
+  const source = soql(condition);
+  const { context, errorCounter } = parse(source, "compilationUnit");
+
+  expect(errorCounter.errors).toEqual([{ ...at(source, text), msg }]);
   expect(treeText(context)).toBe(stripped(source));
 });
 

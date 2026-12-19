@@ -96,6 +96,12 @@ const reported: Reported[] = [
     MULTILINE,
   ],
   [
+    "FORMULA argument",
+    soql(`FORMULA(${MULTILINE}) = 1`),
+    "compilationUnit",
+    MULTILINE,
+  ],
+  [
     "SOSL RETURNING WHERE",
     sosl(`Account(Id WHERE Name = ${MULTILINE})`),
     "compilationUnit",
@@ -118,6 +124,12 @@ const reported: Reported[] = [
   [
     "standalone query",
     `SELECT Id FROM Account WHERE Name = ${MULTILINE} LIMIT 1`,
+    "query",
+    MULTILINE,
+  ],
+  [
+    "SET OPTIONS dataspace",
+    `SELECT Id FROM Account SET OPTIONS (dataspace = ${MULTILINE}, honorEmptyStrings = true)`,
     "query",
     MULTILINE,
   ],

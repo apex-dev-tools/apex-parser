@@ -724,7 +724,7 @@ whereConditionalExpression
 
 whereFieldExpression
     : fieldExpression
-    | FORMULA LPAREN (queryString=StringLiteral {this.reportSpaceEscape($queryString);} | lineBreakString=LineBreakStringLiteral {this.reportSpaceEscape($lineBreakString);} | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | likeEscape=LikeEscapeStringLiteral {this.reportInvalidString($likeEscape);}) RPAREN comparisonOperator value;
+    | FORMULA LPAREN (queryString=StringLiteral {this.reportSpaceEscape($queryString);} | lineBreakString=LineBreakStringLiteral {this.reportSpaceEscape($lineBreakString);} | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | likeEscape=LikeEscapeStringLiteral {this.reportInvalidString($likeEscape);} | multilineString=(MultilineStringLiteral | InvalidMultilineStringLiteral) {this.reportMultilineStringInQuery($multilineString);}) RPAREN comparisonOperator value;
 
 logicalExpression
     : conditionalExpression (SOQLAND conditionalExpression)*
@@ -757,10 +757,12 @@ value
     | dateFormula
     | IntegralCurrencyLiteral (DOT IntegerLiteral?)?
     | LPAREN subQuery RPAREN
-    | valueList
+    | {this.reportValueListOperator();} valueList
     | boundExpression
     ;
 
+// A list is a value only directly after IN, NOT IN, INCLUDES and EXCLUDES. The value rule takes
+// one after any operator, and inside another list, and reports it, so the query is still parsed.
 valueList
     : LPAREN value (COMMA value)* RPAREN;
 
@@ -839,7 +841,7 @@ setOptionsClause
     ;
 
 queryOption
-    : DATASPACE ASSIGN (queryString=StringLiteral {this.reportSpaceEscape($queryString);} | lineBreakString=LineBreakStringLiteral {this.reportSpaceEscape($lineBreakString);} | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | likeEscape=LikeEscapeStringLiteral {this.reportInvalidString($likeEscape);})
+    : DATASPACE ASSIGN (queryString=StringLiteral {this.reportSpaceEscape($queryString);} | lineBreakString=LineBreakStringLiteral {this.reportSpaceEscape($lineBreakString);} | invalidString=InvalidStringLiteral {this.reportInvalidString($invalidString);} | likeEscape=LikeEscapeStringLiteral {this.reportInvalidString($likeEscape);} | multilineString=(MultilineStringLiteral | InvalidMultilineStringLiteral) {this.reportMultilineStringInQuery($multilineString);})
     | HONOR_EMPTY_STRINGS ASSIGN BooleanLiteral
     ;
 

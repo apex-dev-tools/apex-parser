@@ -210,17 +210,17 @@ For the example class above, both collect `'plain'` and `'bad \q escape'` as Ape
 
 These are the contexts that carry the string accessors.
 
-| Context                       | Position                                                                            | Accessors                        |
-| ----------------------------- | ----------------------------------------------------------------------------------- | -------------------------------- |
-| `LiteralContext`              | Apex expressions, annotation values, strings inside a query bind                    | All six                          |
-| `WhenLiteralContext`          | `switch` `when` values                                                              | All six                          |
-| `ValueContext`                | Comparison values in `WHERE` and `HAVING`, including `LIKE` patterns and `IN` lists | All six                          |
-| `WhereFieldExpressionContext` | The `FORMULA('...')` argument                                                       | The four single-quoted accessors |
-| `QueryOptionContext`          | The `SET OPTIONS` `dataspace` value                                                 | The four single-quoted accessors |
-| `SoqlFunctionContext`         | The `DISTANCE` unit                                                                 | All six                          |
-| `SoslLiteralContext`          | The `FIND` search string                                                            | All six                          |
-| `SoslWithClauseContext`       | `WITH DIVISION`, `WITH NETWORK =`, `WITH PRICEBOOKID` and `WITH METADATA` values    | All six                          |
-| `NetworkListContext`          | `WITH NETWORK IN (...)` values                                                      | All six                          |
+| Context                       | Position                                                                            | Accessors |
+| ----------------------------- | ----------------------------------------------------------------------------------- | --------- |
+| `LiteralContext`              | Apex expressions, annotation values, strings inside a query bind                    | All six   |
+| `WhenLiteralContext`          | `switch` `when` values                                                              | All six   |
+| `ValueContext`                | Comparison values in `WHERE` and `HAVING`, including `LIKE` patterns and `IN` lists | All six   |
+| `WhereFieldExpressionContext` | The `FORMULA('...')` argument                                                       | All six   |
+| `QueryOptionContext`          | The `SET OPTIONS` `dataspace` value                                                 | All six   |
+| `SoqlFunctionContext`         | The `DISTANCE` unit                                                                 | All six   |
+| `SoslLiteralContext`          | The `FIND` search string                                                            | All six   |
+| `SoslWithClauseContext`       | `WITH DIVISION`, `WITH NETWORK =`, `WITH PRICEBOOKID` and `WITH METADATA` values    | All six   |
+| `NetworkListContext`          | `WITH NETWORK IN (...)` values                                                      | All six   |
 
 The `DISTANCE` unit and the `WITH METADATA` and `WITH NETWORK` values are not escape checked, because Salesforce does not check them when it compiles the query. An `InvalidStringLiteral` or a `LikeEscapeStringLiteral` can sit there with no error reported. Such a query compiles and then fails when it runs, so a tool that wants to flag it needs to look at the token type at these positions.
 

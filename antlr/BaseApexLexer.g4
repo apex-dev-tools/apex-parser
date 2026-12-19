@@ -264,11 +264,12 @@ HIGHLIGHT                 : 'highlight';
 SPELL_CORRECTION          : 'spell_correction';
 
 /* The opening of the brace form of a SOSL query, which is the API format, up to the end of its
-   search term. The quote form used inline in Apex has no token of its own. Its opening is LBRACK
+   search term. White space around the keyword is optional, as the search API takes FIND{acme}.
+   The quote form used inline in Apex has no token of its own. Its opening is LBRACK
    and FIND, its search string is one of the single-quoted string tokens, and soslLiteral checks
    that string by position. */
 FindLiteralAlt
-    :   '[' WS? 'find' WS '{' FindCharactersAlt? '}'
+    :   '[' WS? 'find' WS? '{' FindCharactersAlt? '}'
     ;
 
 fragment
@@ -517,7 +518,10 @@ JavaLetterOrDigit
 // Whitespace and comments
 //
 
-WS  :  [ \t\r\n\u000C]+ -> channel(WHITESPACE_CHANNEL)
+// A form feed is not white space. Salesforce rejects one between tokens, so it
+// is left to be a token recognition error. Inside a string or a comment it is
+// part of that token.
+WS  :  [ \t\r\n]+ -> channel(WHITESPACE_CHANNEL)
     ;
 
 DOC_COMMENT

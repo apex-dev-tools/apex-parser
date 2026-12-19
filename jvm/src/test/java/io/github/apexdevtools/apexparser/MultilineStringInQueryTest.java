@@ -127,6 +127,11 @@ public class MultilineStringInQueryTest {
           false
         ),
         Arguments.of(
+          "FORMULA argument",
+          soql("FORMULA(" + MULTILINE + ") = 1"),
+          false
+        ),
+        Arguments.of(
           "SOSL RETURNING WHERE",
           sosl("Account(Id WHERE Name = " + MULTILINE + ")"),
           false
@@ -139,6 +144,13 @@ public class MultilineStringInQueryTest {
         Arguments.of(
           "standalone query",
           "SELECT Id FROM Account WHERE Name = " + MULTILINE + " LIMIT 1",
+          true
+        ),
+        Arguments.of(
+          "SET OPTIONS dataspace",
+          "SELECT Id FROM Account SET OPTIONS (dataspace = " +
+            MULTILINE +
+            ", honorEmptyStrings = true)",
           true
         )
       )

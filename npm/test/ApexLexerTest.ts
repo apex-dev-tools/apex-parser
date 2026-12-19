@@ -471,3 +471,58 @@ test.each(["\f", "\u000b", "\u0085", "\u2028", "\u2029"])(
     }
   }
 );
+
+// The platform rejects a form feed between tokens, so it is not white space
+// here either (#213). The lexer reports it and carries on.
+test("Form feed between tokens is a lexer error", () => {
+  const source = "public class C { Integer i\f= 1; Integer after = 1; }";
+  const { parser, errorCounter } = createLexerAndParser(source);
+  const context = parser.compilationUnit();
+
+  expect(errorCounter.errors).toEqual([
+    {
+      line: 1,
+      column: source.indexOf("\f"),
+      msg: "token recognition error at: '\f'",
+    },
+  ]);
+  expect(context.getText()).toBe(source.replace(/[\s\f]+/g, "") + "<EOF>");
+});
+
+test.each([
+  ["at the start of a file", "\fpublic class C { }"],
+  ["at the end of a file", "public class C { }\f"],
+  ["on a line of its own", "public class C {\n\f\n}"],
+])("Form feed %s is a lexer error", (_name, source) => {
+  const { errors } = lex(source);
+
+  expect(errors).toBe(1);
+});
+
+// A form feed is still part of a string or a comment that holds it, which
+// the platform accepts in a string.
+test.each([
+  ["a string", "String s = 'a\fb';"],
+  ["a multiline string", "String s = '''\na\fb''';"],
+  ["a block comment", "/* a\fb */ Integer i = 1;"],
+  ["a line comment", "Integer i = 1; // a\fb"],
+])("Form feed inside %s is not an error", (_name, source) => {
+  const { errors } = lex(source);
+
+  expect(errors).toBe(0);
+});
+
+test.each([
+  ["space", " "],
+  ["tab", "\t"],
+  ["LF", "\n"],
+  ["CRLF", "\r\n"],
+  ["CR", "\r"],
+])("White space between tokens: %s", (_name, space) => {
+  const { tokens, errors } = lex(`Integer${space}i`);
+
+  expect(errors).toBe(0);
+  expect(
+    tokens.tokens.filter(t => t.channel === ApexLexer.WHITESPACE_CHANNEL)
+  ).toHaveLength(1);
+});

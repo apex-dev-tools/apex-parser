@@ -180,7 +180,7 @@ literals accept the platform-supported `\s` and `\S` space escapes. Bare CR rema
 to match Salesforce; this narrows the previously accepted opening syntax.
 
 Salesforce does not accept a multiline literal as a SOQL or SOSL string value. At
-those positions (a comparison value in a SOQL or SOSL condition, the `DISTANCE` unit, the `FIND` search string, and the SOSL `WITH DIVISION`,
+those positions (a comparison value in a SOQL or SOSL condition, the `FORMULA` argument, the `DISTANCE` unit, the `SET OPTIONS` `dataspace` value, the `FIND` search string, and the SOSL `WITH DIVISION`,
 `WITH NETWORK`, `WITH PRICEBOOKID` and `WITH METADATA` values) the token stays in
 the parse tree and the parser reports one syntax error at it,
 `multiline string literal is not allowed in SOQL or SOSL`. Inside a bind, such as
@@ -209,6 +209,16 @@ Find {something} RETURNING Account
 ```
 
 To parse the API format there is an alternative parser rule, `soslLiteralAlt`, that you can use instead of `soslLiteral`. See `SOSLParserTest` for some examples of how these differ.
+
+White space around the keyword is optional in the brace form, so `[FIND{something} RETURNING Account]` parses with `soslLiteralAlt` as well.
+
+### Value lists in a query condition
+
+Salesforce accepts a parenthesised list of values directly after `IN`, `NOT IN`, `INCLUDES` and `EXCLUDES` only. A list after any other comparison operator, as in `WHERE Name = ('a')` or `WHERE Name LIKE ('a%')`, is rejected, and so is a list inside a list, as in `WHERE Name IN (('a'))`. Such a list stays in the parse tree and the parser reports one syntax error at its opening parenthesis, `a list of values is only allowed after IN, NOT IN, INCLUDES or EXCLUDES`. The rest of the query is parsed as normal.
+
+### Form feed characters
+
+Salesforce rejects a form feed between tokens, so the lexer does not take one as white space. It is reported as a lexer error, `token recognition error`, and the source around it is still parsed. A form feed inside a string or a comment is part of that token.
 
 ## Development
 

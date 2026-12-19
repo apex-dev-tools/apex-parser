@@ -239,6 +239,7 @@ const query: Case[] = [
     ),
     BAD,
   ],
+  ["FORMULA argument", soql(`FORMULA(${BAD}) = 1`), BAD],
   ["SOSL RETURNING WHERE", sosl(`Account(Id WHERE Name = ${BAD})`), BAD],
   ...["DIVISION", "NETWORK", "PRICEBOOKID", "METADATA"].map((option): Case => [
     `SOSL WITH ${option}`,

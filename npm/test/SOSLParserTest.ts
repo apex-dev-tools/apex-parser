@@ -340,3 +340,48 @@ test("testHighlightAsIdentifier", () => {
   expect(context).toBeInstanceOf(CompilationUnitContext);
   expect(errorCounter.getNumErrors()).toEqual(0);
 });
+
+// The search API takes the brace form with no white space around the keyword.
+test.each([
+  "[FIND{something} RETURNING Account]",
+  "[find{something} IN ALL FIELDS RETURNING Account]",
+  "[ FIND{something} RETURNING Account]",
+  "[FIND{} RETURNING Account]",
+  "[FIND {something} RETURNING Account]",
+  "[FIND\n{something} RETURNING Account]",
+])("Brace form with optional white space: %s", source => {
+  const [parser, errorCounter] = createParser(source);
+
+  const context = parser.soslLiteralAlt();
+
+  expect(context).toBeInstanceOf(SoslLiteralAltContext);
+  expect(errorCounter.getNumErrors()).toEqual(0);
+  expect(context.FindLiteralAlt().getText()).toEqual(
+    source.substring(0, source.indexOf("}") + 1)
+  );
+  expect(context.getText().replace(/\s+/g, "")).toEqual(
+    source.replace(/\s+/g, "")
+  );
+});
+
+// The brace form is still not accepted where the quote form is expected.
+test("Brace form with no white space fails on the quote format", () => {
+  const [parser, errorCounter] = createParser(
+    "[FIND{something} RETURNING Account]"
+  );
+
+  parser.soslLiteral();
+
+  expect(errorCounter.getNumErrors()).toBeGreaterThan(0);
+});
+
+// FIND can be an identifier, and one followed by a brace is not a search.
+test("Identifier named find before a brace is not the brace form", () => {
+  const [parser, errorCounter] = createParser(
+    "public class Find{ Integer find; void m() { Integer[] a = new Integer[]{1}; a[find] = 1; } }"
+  );
+  const context = parser.compilationUnit();
+
+  expect(context).toBeInstanceOf(CompilationUnitContext);
+  expect(errorCounter.getNumErrors()).toEqual(0);
+});

@@ -53,6 +53,47 @@ private reportLikeEscapeString(token: Token): void {
 }
 
 /**
+ * Reports a parenthesised list of values where the platform does not take one.
+ * It accepts a list directly after IN, NOT IN, INCLUDES and EXCLUDES only, so
+ * a list after any other operator is reported, and so is a list inside an
+ * accepted list. This runs before the list is consumed, when the current
+ * context is the value that will hold it, LT(-1) is the on-channel token before
+ * its opening parenthesis and LT(1) is the parenthesis. A list inside a
+ * reported list is left alone, so there is one error for each outermost
+ * rejected list. The list stays in the tree so parsing can continue past it.
+ */
+private reportValueListOperator(): void {
+    const enclosing = this._ctx.parentCtx;
+    let rejected: boolean;
+    if (!(enclosing instanceof ValueListContext)) {
+        rejected = !this.takesValueList(this._input.LT(-1));
+    } else if (enclosing.parentCtx?.parentCtx instanceof ValueListContext) {
+        // Two or more lists deep, so this list or one around it is reported.
+        rejected = false;
+    } else {
+        // Inside a list that is not in a list itself, which is reported
+        // unless it follows a list operator.
+        rejected = this.takesValueList(this.onChannelTokenBefore(enclosing.start));
+    }
+    if (rejected) {
+        this.notifyErrorListeners("a list of values is only allowed after IN, NOT IN, INCLUDES or EXCLUDES", this._input.LT(1), undefined);
+    }
+}
+
+private takesValueList(operator: Token | null): boolean {
+    if (operator == null) return false;
+    return operator.type === ApexParser.IN || operator.type === ApexParser.INCLUDES || operator.type === ApexParser.EXCLUDES;
+}
+
+private onChannelTokenBefore(token: Token): Token | null {
+    for (let i = token.tokenIndex - 1; i >= 0; i--) {
+        const previous = this._input.get(i);
+        if (previous.channel === Token.DEFAULT_CHANNEL) return previous;
+    }
+    return null;
+}
+
+/**
  * Reports a string token that uses the space escape (backslash s) as a SOQL or
  * SOSL string value. The escape is valid in an Apex string, so the lexer takes
  * it in a StringLiteral, but the platform rejects it where it checks the

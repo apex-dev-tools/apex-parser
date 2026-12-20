@@ -594,4 +594,84 @@ public class ApexLexerTest {
       }
     }
   }
+
+  private static int lexerErrors(String source) {
+    Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(source);
+    CommonTokenStream tokens = new CommonTokenStream(lc.getKey());
+    tokens.fill();
+    return lc.getValue().getNumErrors();
+  }
+
+  // The platform rejects a form feed between tokens, so it is not white space
+  // here either (#213). The lexer reports it and carries on.
+  @Test
+  void testFormFeedBetweenTokensIsLexerError() {
+    String source = "public class C { Integer i\f= 1; Integer after = 1; }";
+    Map.Entry<LexerAndParser, SyntaxErrorCounter> pairAndCounter =
+      createLexerAndParser(source);
+    ApexParser.CompilationUnitContext context = pairAndCounter
+      .getKey()
+      .getParser()
+      .compilationUnit();
+
+    assertEquals(1, pairAndCounter.getValue().getErrors().size());
+    SyntaxErrorCounter.SyntaxError error = pairAndCounter
+      .getValue()
+      .getErrors()
+      .get(0);
+    assertEquals(1, error.line);
+    assertEquals(source.indexOf('\f'), error.column);
+    assertEquals("token recognition error at: '\f'", error.msg);
+    assertEquals(
+      source.replaceAll("[\\s\\f]+", "") + "<EOF>",
+      context.getText()
+    );
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+    strings = {
+      "\fpublic class C { }",
+      "public class C { }\f",
+      "public class C {\n\f\n}",
+    }
+  )
+  void testFormFeedOutsideTokenIsLexerError(String source) {
+    assertEquals(1, lexerErrors(source));
+  }
+
+  // A form feed is still part of a string or a comment that holds it, which
+  // the platform accepts in a string.
+  @ParameterizedTest
+  @ValueSource(
+    strings = {
+      "String s = 'a\fb';",
+      "String s = \'\'\'\na\fb\'\'\';",
+      "/* a\fb */ Integer i = 1;",
+      "Integer i = 1; // a\fb",
+    }
+  )
+  void testFormFeedInsideTokenIsNotAnError(String source) {
+    assertEquals(0, lexerErrors(source));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { " ", "\t", "\n", "\r\n", "\r" })
+  void testWhiteSpaceBetweenTokens(String space) {
+    Map.Entry<ApexLexer, SyntaxErrorCounter> lc = createLexer(
+      "Integer" + space + "i"
+    );
+    CommonTokenStream tokens = new CommonTokenStream(lc.getKey());
+    tokens.fill();
+
+    assertEquals(0, lc.getValue().getNumErrors());
+    assertEquals(
+      1,
+      tokens
+        .getTokens()
+        .stream()
+        .filter(t -> t.getChannel() == ApexLexer.WHITESPACE_CHANNEL)
+        .count()
+    );
+  }
 }

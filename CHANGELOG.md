@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **(SOURCE BREAKING)** Fix five smaller differences from Salesforce ([#213](https://github.com/apex-dev-tools/apex-parser/issues/213))
+  - A form feed between tokens is no longer white space. Salesforce rejects it there, and it is now reported as a lexer error, `token recognition error`. A form feed inside a string or a comment is not affected
+  - A parenthesised list of values is now reported unless it directly follows `IN`, `NOT IN`, `INCLUDES` or `EXCLUDES`. `WHERE Name = ('a')`, `WHERE Name LIKE ('a%')` and the list inside a list of `WHERE Name IN (('a'))` previously parsed with no error, and Salesforce rejects all three. The parser reports `a list of values is only allowed after IN, NOT IN, INCLUDES or EXCLUDES` at the opening parenthesis and the list stays in the parse tree
+  - A parenthesised subquery is now reported unless it directly follows `IN` or `NOT IN`, with `a subquery is only allowed after IN or NOT IN`. `WHERE Id = (SELECT AccountId FROM Contact)` previously parsed with no error, and Salesforce rejects it. The subquery stays in the parse tree
+  - The brace form of `FIND` no longer needs white space before the brace. `[FIND{acme} ...]` now parses with `soslLiteralAlt`, as the search API accepts it
+  - A `'''` literal as the `FORMULA` argument or the `SET OPTIONS` `dataspace` value is now reported with `multiline string literal is not allowed in SOQL or SOSL`, as at the other query string positions, and the rest of the query is parsed. It previously gave a generic syntax error. `WhereFieldExpressionContext` and `QueryOptionContext` gain the two multiline accessors
 - **(BREAKING)** Keep a `'''` multiline literal that holds an invalid escape as a new `InvalidMultilineStringLiteral` token, and report it once ([#211](https://github.com/apex-dev-tools/apex-parser/issues/211))
   - Such a literal matched no token. Its text was lexed in pieces, with `token recognition error` in the worst case, and the rest of the file could be lost
   - As an Apex string the parser reports `invalid string literal <text>` at the literal. Salesforce rejects it there for the escape. As a SOQL or SOSL string value it is reported with `multiline string literal is not allowed in SOQL or SOSL`, as a `MultilineStringLiteral` is

@@ -18,6 +18,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class SOSLParserTest {
 
@@ -377,6 +379,60 @@ public class SOSLParserTest {
   void testHighlightAsIdentifier() {
     Map.Entry<ApexParser, SyntaxErrorCounter> parserAndCounter = createParser(
       "public class Dummy { void f() { String highlight = 'a'; String spell_correction = highlight; } }"
+    );
+    ApexParser.CompilationUnitContext context = parserAndCounter
+      .getKey()
+      .compilationUnit();
+    assertNotNull(context);
+    assertEquals(0, parserAndCounter.getValue().getNumErrors());
+  }
+
+  // The search API takes the brace form with no white space around the keyword.
+  @ParameterizedTest
+  @ValueSource(
+    strings = {
+      "[FIND{something} RETURNING Account]",
+      "[find{something} IN ALL FIELDS RETURNING Account]",
+      "[ FIND{something} RETURNING Account]",
+      "[FIND{} RETURNING Account]",
+      "[FIND {something} RETURNING Account]",
+      "[FIND\n{something} RETURNING Account]",
+    }
+  )
+  void testBraceFormWithOptionalWhiteSpace(String source) {
+    Map.Entry<ApexParser, SyntaxErrorCounter> parserAndCounter = createParser(
+      source
+    );
+    ApexParser.SoslLiteralAltContext context = parserAndCounter
+      .getKey()
+      .soslLiteralAlt();
+    assertNotNull(context);
+    assertEquals(0, parserAndCounter.getValue().getNumErrors());
+    assertEquals(
+      source.substring(0, source.indexOf("}") + 1),
+      context.FindLiteralAlt().getText()
+    );
+    assertEquals(
+      source.replaceAll("\\s+", ""),
+      context.getText().replaceAll("\\s+", "")
+    );
+  }
+
+  // The brace form is still not accepted where the quote form is expected.
+  @Test
+  void testBraceFormWithNoWhiteSpaceFailsOnQuoteFormat() {
+    Map.Entry<ApexParser, SyntaxErrorCounter> parserAndCounter = createParser(
+      "[FIND{something} RETURNING Account]"
+    );
+    parserAndCounter.getKey().soslLiteral();
+    assertTrue(parserAndCounter.getValue().getNumErrors() > 0);
+  }
+
+  // FIND can be an identifier, and one followed by a brace is not a search.
+  @Test
+  void testIdentifierNamedFindBeforeBraceIsNotBraceForm() {
+    Map.Entry<ApexParser, SyntaxErrorCounter> parserAndCounter = createParser(
+      "public class Find{ Integer find; void m() { Integer[] a = new Integer[]{1}; a[find] = 1; } }"
     );
     ApexParser.CompilationUnitContext context = parserAndCounter
       .getKey()

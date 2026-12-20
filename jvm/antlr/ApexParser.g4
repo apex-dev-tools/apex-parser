@@ -56,6 +56,66 @@ private void reportLikeEscapeString(Token token) {
 }
 
 /**
+ * Reports a parenthesised list of values where the platform does not take one.
+ * It accepts a list directly after IN, NOT IN, INCLUDES and EXCLUDES only, so
+ * a list after any other operator is reported, and so is a list inside an
+ * accepted list. The list stays in the tree so parsing can continue past it.
+ */
+private void reportValueListOperator() {
+    if (isRejectedParenthesisedValue(true)) {
+        notifyErrorListeners(_input.LT(1), "a list of values is only allowed after IN, NOT IN, INCLUDES or EXCLUDES", null);
+    }
+}
+
+/**
+ * Reports a parenthesised subquery where the platform does not take one. It
+ * accepts a subquery directly after IN and NOT IN only, so one after any other
+ * operator is reported, and so is one inside an accepted list. The subquery
+ * stays in the tree so parsing can continue past it.
+ */
+private void reportSubQueryOperator() {
+    if (isRejectedParenthesisedValue(false)) {
+        notifyErrorListeners(_input.LT(1), "a subquery is only allowed after IN or NOT IN", null);
+    }
+}
+
+/**
+ * True if the list or subquery about to be parsed as a value is one the
+ * platform rejects and no list around it has been reported. This runs before
+ * the opening parenthesis is consumed, when the current context is the value
+ * that will hold it, LT(-1) is the on-channel token before the parenthesis and
+ * LT(1) is the parenthesis. A value inside a reported list is left alone, so
+ * there is one error for each outermost rejected list or subquery.
+ */
+private boolean isRejectedParenthesisedValue(boolean isList) {
+    ParserRuleContext enclosing = _ctx.getParent();
+    if (!(enclosing instanceof ValueListContext)) {
+        Token operator = _input.LT(-1);
+        if (isList) return !takesValueList(operator);
+        return operator == null || operator.getType() != IN;
+    }
+    // Two or more lists deep, so a list around this value is reported.
+    if (enclosing.getParent() != null && enclosing.getParent().getParent() instanceof ValueListContext) return false;
+    // Inside a list that is not in a list itself, which is reported unless
+    // it follows a list operator.
+    return takesValueList(onChannelTokenBefore(enclosing.getStart()));
+}
+
+private boolean takesValueList(Token operator) {
+    if (operator == null) return false;
+    int type = operator.getType();
+    return type == IN || type == INCLUDES || type == EXCLUDES;
+}
+
+private Token onChannelTokenBefore(Token token) {
+    for (int i = token.getTokenIndex() - 1; i >= 0; i--) {
+        Token previous = _input.get(i);
+        if (previous.getChannel() == Token.DEFAULT_CHANNEL) return previous;
+    }
+    return null;
+}
+
+/**
  * Reports a string token that uses the space escape (backslash s) as a SOQL or
  * SOSL string value. The escape is valid in an Apex string, so the lexer takes
  * it in a StringLiteral, but the platform rejects it where it checks the

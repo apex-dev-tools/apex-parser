@@ -358,6 +358,7 @@ public class InvalidMultilineStringLiteralTest {
           ),
           BAD
         ),
+        Arguments.of("FORMULA argument", soql("FORMULA(" + BAD + ") = 1"), BAD),
         Arguments.of(
           "SOSL RETURNING WHERE",
           sosl("Account(Id WHERE Name = " + BAD + ")"),

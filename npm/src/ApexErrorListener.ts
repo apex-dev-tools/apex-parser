@@ -37,6 +37,9 @@ import {
  *
  * Implement `apexSyntaxError()` to set behaviour. A single instance can be
  * attached to both a lexer and a parser - see `ApexParserFactory.createLexerAndParser`.
+ *
+ * The message passed to `apexSyntaxError()` never holds a raw CR, LF or tab.
+ * One in the source text it quotes is written as `\r`, `\n` or `\t`.
  */
 export abstract class ApexErrorListener extends ErrorListener<Token | number> {
   abstract apexSyntaxError(line: number, column: number, msg: string): void;
@@ -49,8 +52,20 @@ export abstract class ApexErrorListener extends ErrorListener<Token | number> {
     msg: string,
     e: RecognitionException | undefined
   ): void {
-    this.apexSyntaxError(line, column, msg);
+    this.apexSyntaxError(line, column, escapeWhiteSpace(msg));
   }
+}
+
+/**
+ * Writes a raw CR, LF or tab in a message as the escape `\r`, `\n` or `\t`.
+ * ANTLR does this to the source text it quotes in a message, but the
+ * JavaScript runtime leaves it out for a lexer error, where the Java runtime
+ * does not. Doing it here keeps a raw line break out of every message and
+ * makes the text the same in both targets. Other control characters are left
+ * as they are, as ANTLR leaves them.
+ */
+function escapeWhiteSpace(msg: string): string {
+  return msg.replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, "\\t");
 }
 
 export class ApexSyntaxError extends Error {

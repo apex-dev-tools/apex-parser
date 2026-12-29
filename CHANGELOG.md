@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A syntax error message no longer holds a raw CR, LF or tab. One in the source text a message quotes is written as `\r`, `\n` or `\t`, as ANTLR already does in its own parser messages ([#223](https://github.com/apex-dev-tools/apex-parser/issues/223))
+  - In the npm package the lexer's `token recognition error at: ...` held the text as written, raw line breaks included, where the Java package escaped them. `ApexErrorListener` now escapes them before calling `apexSyntaxError`, so the two packages give the same message. This is the only message from an earlier release that changes. A plain antlr4 `ErrorListener` attached to the lexer still receives the raw text
+  - `invalid string literal <text>`, which is new in this release, is escaped the same way in both packages. Its text can span lines for a `'''` literal or a query value with a raw line break. A `'''` literal with a bad escape gives `invalid string literal '''\nab\qc'''`
+  - A message cannot tell a raw line break from a written `\n` escape. Code that takes a literal from a message should read the token from the parse tree
+  - Other control characters, such as a form feed, are left as they are, which is what ANTLR does in its own messages
 - **(SOURCE BREAKING)** Fix five smaller differences from Salesforce ([#213](https://github.com/apex-dev-tools/apex-parser/issues/213))
   - A form feed between tokens is no longer white space. Salesforce rejects it there, and it is now reported as a lexer error, `token recognition error`. A form feed inside a string or a comment is not affected
   - A parenthesised list of values is now reported unless it directly follows `IN`, `NOT IN`, `INCLUDES` or `EXCLUDES`. `WHERE Name = ('a')`, `WHERE Name LIKE ('a%')` and the list inside a list of `WHERE Name IN (('a'))` previously parsed with no error, and Salesforce rejects all three. The parser reports `a list of values is only allowed after IN, NOT IN, INCLUDES or EXCLUDES` at the opening parenthesis and the list stays in the parse tree

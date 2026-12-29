@@ -52,6 +52,16 @@ public class SyntaxErrorCounter extends ApexErrorListener {
     return this.numErrors;
   }
 
+  // The message the parser gives for a string token it reports as invalid. The
+  // token text in it has a raw CR, LF or tab written as an escape (#223).
+  public static String invalidStringMessage(String literal) {
+    String shown = literal
+      .replace("\n", "\\n")
+      .replace("\r", "\\r")
+      .replace("\t", "\\t");
+    return "invalid string literal " + shown;
+  }
+
   public static Map.Entry<ApexLexer, SyntaxErrorCounter> createLexer(
     String input
   ) {

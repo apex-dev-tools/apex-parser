@@ -15,6 +15,7 @@ import { CommonTokenStream } from "antlr4";
 import {
   createLexer,
   createLexerAndParser,
+  invalidStringMessage,
   SyntaxErrorCounter,
 } from "./SyntaxErrorCounter.js";
 import { CaseInsensitiveInputStream } from "../src/CaseInsensitiveInputStream.js";
@@ -251,7 +252,7 @@ function expectInvalidMultiline(source: string): void {
   );
   parser.compilationUnit();
   expect(errorCounter.errors).toEqual([
-    { line: 1, column: 28, msg: "invalid string literal " + source },
+    { line: 1, column: 28, msg: invalidStringMessage(source) },
   ]);
 }
 

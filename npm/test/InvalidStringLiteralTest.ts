@@ -21,6 +21,7 @@ import {
   createLexer,
   createLexerAndParser,
   createParser,
+  invalidStringMessage,
 } from "./SyntaxErrorCounter.js";
 
 // An invalid string literal is kept in the tree as an InvalidStringLiteral
@@ -348,31 +349,31 @@ const lineBreakCases: [string, string, string, string][] = [
     "SOQL WHERE =",
     soql(`Name = ${BAD_LF}`),
     BAD_LF,
-    `invalid string literal ${BAD_LF}`,
+    invalidStringMessage(BAD_LF),
   ],
   [
     "SOQL WHERE =, backslash before LF",
     soql(`Name = ${BACKSLASH_LF}`),
     BACKSLASH_LF,
-    `invalid string literal ${BACKSLASH_LF}`,
+    invalidStringMessage(BACKSLASH_LF),
   ],
   [
     "SOQL WHERE =, truncated unicode escape",
     soql(`Name = ${TRUNCATED_LF}`),
     TRUNCATED_LF,
-    `invalid string literal ${TRUNCATED_LF}`,
+    invalidStringMessage(TRUNCATED_LF),
   ],
   [
     "SOSL WITH DIVISION",
     sosl(`DIVISION = ${BAD_LF}`),
     BAD_LF,
-    `invalid string literal ${BAD_LF}`,
+    invalidStringMessage(BAD_LF),
   ],
   [
     "SOQL WHERE LIKE",
     soql(`Name LIKE ${LIKE_BAD_LF}`),
     LIKE_BAD_LF,
-    `invalid string literal ${LIKE_BAD_LF}`,
+    invalidStringMessage(LIKE_BAD_LF),
   ],
 ];
 

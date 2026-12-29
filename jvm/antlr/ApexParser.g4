@@ -207,8 +207,18 @@ private boolean isHex4(String text, int from) {
     return true;
 }
 
+/**
+ * The message for a string token reported as invalid. It ends with the token
+ * text, which can hold a raw CR, LF or tab. Those are written as the escapes
+ * \r, \n and \t, which is how ANTLR shows token text in its own messages,
+ * so a line break in the token does not split the message.
+ */
 private String invalidStringMessage(Token token) {
-    return "invalid string literal " + token.getText();
+    return "invalid string literal " + escapeWhiteSpace(token.getText());
+}
+
+private String escapeWhiteSpace(String text) {
+    return text.replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t");
 }
 }
 

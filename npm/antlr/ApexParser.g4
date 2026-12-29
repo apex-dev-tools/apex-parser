@@ -194,8 +194,18 @@ private hasInvalidFindEscape(literal: string): boolean {
     return false;
 }
 
+/**
+ * The message for a string token reported as invalid. It ends with the token
+ * text, which can hold a raw CR, LF or tab. Those are written as the escapes
+ * \r, \n and \t, which is how ANTLR shows token text in its own messages,
+ * so a line break in the token does not split the message.
+ */
 private invalidStringMessage(token: Token): string {
-    return "invalid string literal " + token.text;
+    return "invalid string literal " + this.escapeWhiteSpace(token.text);
+}
+
+private escapeWhiteSpace(text: string): string {
+    return text.replace(/\n/g, "\\n").replace(/\r/g, "\\r").replace(/\t/g, "\\t");
 }
 }
 

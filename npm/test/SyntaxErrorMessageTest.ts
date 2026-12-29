@@ -11,17 +11,24 @@
  3. The name of the author may not be used to endorse or promote products
     derived from this software without specific prior written permission.
  */
-import { CommonTokenStream } from "antlr4";
+import {
+  CommonTokenStream,
+  ErrorListener,
+  type RecognitionException,
+  type Recognizer,
+  type Token,
+} from "antlr4";
 import { ApexSyntaxError } from "../src/ApexErrorListener.js";
 import { ApexParserFactory } from "../src/ApexParserFactory.js";
 import { createLexer, createLexerAndParser } from "./SyntaxErrorCounter.js";
 
-// A syntax error message is one line (#223). Source text quoted in a message
-// has a raw CR, LF or tab written as the escape \r, \n or \t, which is how
-// ANTLR shows token text in its own parser messages. That covers the invalid
-// string literal message, whose token can hold a line break, and the lexer
-// message, which the JavaScript runtime leaves raw where the Java one does not.
-// The expected messages here are the same in both targets.
+// A syntax error message holds no raw CR, LF or tab (#223). Source text quoted
+// in a message has one written as the escape \r, \n or \t, which is how ANTLR
+// shows token text in its own parser messages. That covers the invalid string
+// literal message, whose token can hold a line break, and the lexer message,
+// which the JavaScript runtime leaves raw where the Java one does not. Other
+// control characters are left as they are, as ANTLR leaves them. The expected
+// messages here are the same in both targets.
 
 const BS = "\\";
 const INVALID = "invalid string literal ";
@@ -46,6 +53,24 @@ function messages(source: string): string[] {
   const { parser, errorCounter } = createLexerAndParser(source);
   parser.compilationUnit();
   return errorCounter.errors.map(e => e.msg);
+}
+
+// A plain antlr4 listener, which passes each message on as the parser gave it.
+// ApexErrorListener escapes every message itself, so it cannot show whether
+// the parser did.
+class PlainListener extends ErrorListener<Token | number> {
+  messages: string[] = [];
+
+  syntaxError(
+    recognizer: Recognizer<Token | number>,
+    offendingSymbol: Token | number,
+    line: number,
+    column: number,
+    msg: string,
+    e: RecognitionException | undefined
+  ): void {
+    this.messages.push(msg);
+  }
 }
 
 function lexerMessages(source: string): string[] {
@@ -143,6 +168,27 @@ test("ANTLR parser message is not escaped twice", () => {
     "line breaks are not allowed in string literals",
     `extraneous input ''c${BS}nd'' expecting ';'`,
   ]);
+});
+
+test("A form feed is left as it is", () => {
+  // ANTLR escapes only CR, LF and tab, and the custom message does the same.
+  const FF = "\f";
+  expect(messages(inClass(`String s = 'a${BS}q${FF}b';`))).toEqual([
+    `${INVALID}'a${BS}q${FF}b'`,
+  ]);
+  expect(lexerMessages(`Integer i${FF}= 1;`)).toEqual([
+    `token recognition error at: '${FF}'`,
+  ]);
+});
+
+test("Parser escapes the invalid string message for a plain listener", () => {
+  const source = inClass(`String s = '''\nab${BS}qc''';`);
+  const parser = ApexParserFactory.createParser(source);
+  const listener = new PlainListener();
+  parser.addErrorListener(listener);
+  parser.compilationUnit();
+
+  expect(listener.messages).toEqual([`${INVALID}'''${BS}nab${BS}qc'''`]);
 });
 
 test("Thrown syntax error has a one line message", () => {

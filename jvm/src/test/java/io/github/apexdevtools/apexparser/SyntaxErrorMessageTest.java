@@ -30,12 +30,13 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
-// A syntax error message is one line (#223). Source text quoted in a message
-// has a raw CR, LF or tab written as the escape \r, \n or \t, which is how
-// ANTLR shows token text in its own parser messages. That covers the invalid
-// string literal message, whose token can hold a line break, and the lexer
-// message, which the JavaScript runtime leaves raw where the Java one does not.
-// The expected messages here are the same in both targets.
+// A syntax error message holds no raw CR, LF or tab (#223). Source text quoted
+// in a message has one written as the escape \r, \n or \t, which is how ANTLR
+// shows token text in its own parser messages. That covers the invalid string
+// literal message, whose token can hold a line break, and the lexer message,
+// which the JavaScript runtime leaves raw where the Java one does not. Other
+// control characters are left as they are, as ANTLR leaves them. The expected
+// messages here are the same in both targets.
 public class SyntaxErrorMessageTest {
 
   private static final String BS = "\\";
@@ -210,6 +211,20 @@ public class SyntaxErrorMessageTest {
         "extraneous input ''c" + BS + "nd'' expecting ';'"
       ),
       messages(source)
+    );
+  }
+
+  @Test
+  void testFormFeedIsLeftAsItIs() {
+    // ANTLR escapes only CR, LF and tab, and the custom message does the same.
+    String ff = "\f";
+    assertEquals(
+      Collections.singletonList(INVALID + "'a" + BS + "q" + ff + "b'"),
+      messages(inClass("String s = 'a" + BS + "q" + ff + "b';"))
+    );
+    assertEquals(
+      Collections.singletonList("token recognition error at: '" + ff + "'"),
+      lexerMessages("Integer i" + ff + "= 1;")
     );
   }
 }

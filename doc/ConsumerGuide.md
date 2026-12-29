@@ -57,7 +57,9 @@ boolean failed = !errors.errors.isEmpty();
 
 `line` starts at 1 and `column` starts at 0.
 
-The message is always one line. Where it quotes source text, a raw CR, LF or tab in that text is written as `\r`, `\n` or `\t`. A message therefore cannot tell a raw line break from a written `\n` escape, so read the exact text from the token in the tree and not from the message.
+A message never holds a raw CR, LF or tab. Where it quotes source text, one in that text is written as `\r`, `\n` or `\t`. Other control characters, such as a form feed, are left as they are, which is what ANTLR does in its own messages.
+
+A message therefore cannot tell a raw line break from a written `\n` escape, so do not take source text from the message. For a parser error, read the exact text from the token in the tree. The text in a `token recognition error` is in no token, so read it from the source at the reported line and column.
 
 ### Checks that miss errors
 
@@ -78,7 +80,7 @@ A problem with a string is reported by the parser, not the lexer, and the tree i
 | `line breaks are not allowed in string literals`          | A raw CR or LF in an Apex string, or in a `FIND '...'` search string |
 | `multiline string literal is not allowed in SOQL or SOSL` | A `'''` literal used as a query string value                         |
 
-`<text>` is the whole token with its quotes. It can run over more than one line, for a `'''` literal or a query value with a raw line break, and is then shown on one line as described under [Detecting a failed parse](#detecting-a-failed-parse). A `'''` literal with a bad escape gives `invalid string literal '''\nab\qc'''`.
+`<text>` is the whole token with its quotes. It can run over more than one line, for a `'''` literal or a query value with a raw line break, and the line breaks are then written as escapes, as described under [Detecting a failed parse](#detecting-a-failed-parse). A `'''` literal with a bad escape gives `invalid string literal '''\nab\qc'''`.
 
 This class has two bad strings, one in Apex and one in a query.
 

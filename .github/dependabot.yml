@@ -29,6 +29,10 @@ updates:
       # declared in engines.node rather than chasing current Node majors.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # typescript-eslint does not run with only TypeScript 7 installed.
+      # Revisit when typescript-eslint/typescript-eslint#13496 is resolved.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "maven"
     directory: "/jvm"

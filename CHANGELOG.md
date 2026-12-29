@@ -1,6 +1,19 @@
 # apex-parser - Changelog
 
-## Unreleased
+## 6.0.0-beta.1
+
+### Upgrading from 5.x
+
+Read [Handling Parse Errors and String Literals](doc/ConsumerGuide.md) before upgrading. These are the changes that can need a code change in a consumer, and the entries below give the detail.
+
+- A string in the parse tree is now one of six tokens, `StringLiteral`, `MultilineStringLiteral`, `LineBreakStringLiteral`, `LikeEscapeStringLiteral`, `InvalidStringLiteral` and `InvalidMultilineStringLiteral`. Code that reads only `StringLiteral()` and `MultilineStringLiteral()` gets null for a string held as one of the other four
+- The `FindLiteral` token and `SoslLiteralContext.FindLiteral()` are removed. The search string of an inline `[FIND '...']` is read from the string accessors on `SoslLiteralContext`
+- Numeric token type IDs have shifted. Code that inlines or persists them needs updating
+- Some source that parsed with no error is now reported, where Salesforce rejects it. Those entries are marked **(BREAKING)** or **(SOURCE BREAKING)**
+- A bad string is reported through the parser's error listener and stays in the parse tree, so a parse has failed when a listener received an error and not when the tree is incomplete
+- The text and position of some syntax errors have changed. Code that matches message text should check the `invalid string literal`, `line breaks are not allowed in string literals` and `token recognition error` entries
+
+### Changes
 
 - A syntax error message no longer holds a raw CR, LF or tab. One in the source text a message quotes is written as `\r`, `\n` or `\t`, as ANTLR already does in its own parser messages ([#223](https://github.com/apex-dev-tools/apex-parser/issues/223))
   - In the npm package the lexer's `token recognition error at: ...` held the text as written, raw line breaks included, where the Java package escaped them. `ApexErrorListener` now escapes them before calling `apexSyntaxError`, so the two packages give the same message. This is the only message from an earlier release that changes. A plain antlr4 `ErrorListener` attached to the lexer still receives the raw text
@@ -43,17 +56,10 @@
   - The brace form, `FindLiteralAlt`, is unchanged
 - Fix `ApexSyntaxError.message` being `undefined` in the npm package. The error thrown by `createParser(source, true)`, or by `ThrowingErrorListener`, now carries the syntax error text in `message`, in `String(error)` and in the first line of `stack`. `line` and `column` were already correct ([#207](https://github.com/apex-dev-tools/apex-parser/issues/207))
 - Add [Handling Parse Errors and String Literals](doc/ConsumerGuide.md), a guide for consumers on how to tell that a parse has failed and how to read the six string literal tokens from the tree. Read it before upgrading if your code calls `StringLiteral()` ([#202](https://github.com/apex-dev-tools/apex-parser/issues/202))
-- Accept multiline string line continuations, including spaces or tabs between the
-  backslash and LF, CRLF, bare CR, FF, VT, U+0085, U+2028, or U+2029 ([#175](https://github.com/apex-dev-tools/apex-parser/issues/175)).
-  Raw token/parse-tree text and existing source positions are preserved; runtime
-  string decoding and newline suppression are not performed.
-- Accept `\s` and `\S` space escapes in ordinary and multiline strings, including
-  end-of-line space preservation in multiline literals.
+- Accept multiline string line continuations, including spaces or tabs between the backslash and LF, CRLF, bare CR, FF, VT, U+0085, U+2028, or U+2029 ([#175](https://github.com/apex-dev-tools/apex-parser/issues/175)). Raw token/parse-tree text and existing source positions are preserved; runtime string decoding and newline suppression are not performed.
+- Accept `\s` and `\S` space escapes in ordinary and multiline strings, including end-of-line space preservation in multiline literals.
   - As a SOQL or SOSL string value the escape is reported as an invalid string literal, matching Salesforce. The token stays in the parse tree as a `StringLiteral` ([#183](https://github.com/apex-dev-tools/apex-parser/issues/183))
-- **(SOURCE BREAKING)** Require LF or CRLF immediately after opening triple quotes, matching Salesforce.
-  Bare-CR openings previously accepted by the parser are now rejected. Bare CR
-  within multiline bodies and continuations remains supported. This acceptance
-  narrowing requires a minor release rather than a patch release.
+- **(SOURCE BREAKING)** Require LF or CRLF immediately after opening triple quotes, matching Salesforce. Bare-CR openings previously accepted by the parser are now rejected. Bare CR within multiline bodies and continuations remains supported ([#181](https://github.com/apex-dev-tools/apex-parser/pull/181))
 - **(BREAKING)** Keep malformed single-quoted strings as a new `InvalidStringLiteral` token, accepted at every Apex, SOQL and SOSL string position ([#177](https://github.com/apex-dev-tools/apex-parser/pull/177))
   - At those positions `StringLiteral()` can return null; the text is available from `InvalidStringLiteral()`
   - Numeric token type IDs after the new lexer rule have shifted. Consumers that switch on `StringLiteral`, or that inline or persist token IDs, need updating

@@ -16,6 +16,7 @@ Fixes are made against the latest release and shipped as a new version on both n
 
 | Version | Supported |
 | ------- | --------- |
+| 6.x     | Yes       |
 | 5.x     | Yes       |
 | < 5.0   | No        |
 

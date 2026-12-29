@@ -323,7 +323,7 @@ public class ApexLexerTest {
       .get(0);
     assertEquals(1, error.line);
     assertEquals(28, error.column);
-    assertEquals("invalid string literal " + source, error.msg);
+    assertEquals(SyntaxErrorCounter.invalidStringMessage(source), error.msg);
   }
 
   @Test

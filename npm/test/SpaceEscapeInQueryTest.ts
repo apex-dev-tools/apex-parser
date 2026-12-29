@@ -17,7 +17,10 @@ import {
   ApexParserBaseListener,
   ApexParseTreeWalker,
 } from "../src/ApexParserFactory.js";
-import { createLexerAndParser } from "./SyntaxErrorCounter.js";
+import {
+  createLexerAndParser,
+  invalidStringMessage,
+} from "./SyntaxErrorCounter.js";
 
 // The space escape is valid in an Apex string, so the lexer takes it in a
 // StringLiteral. The platform rejects it where it checks the escapes of a SOQL
@@ -161,9 +164,7 @@ test.each(reported)(
     expect(errorCounter.errors).toHaveLength(1);
     const [line, column] = positionOf(source, source.indexOf(literal));
     expect(errorCounter.errors[0]).toMatchObject({ line, column });
-    expect(errorCounter.errors[0].msg).toBe(
-      `invalid string literal ${literal}`
-    );
+    expect(errorCounter.errors[0].msg).toBe(invalidStringMessage(literal));
 
     // Every token, including those after the literal, is in the tree.
     expect(treeText(context)).toBe(source.replace(/\s+/g, ""));

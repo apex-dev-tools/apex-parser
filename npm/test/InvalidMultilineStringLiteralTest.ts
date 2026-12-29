@@ -17,7 +17,11 @@ import {
   ApexParserBaseListener,
   ApexParseTreeWalker,
 } from "../src/ApexParserFactory.js";
-import { createLexer, createLexerAndParser } from "./SyntaxErrorCounter.js";
+import {
+  createLexer,
+  createLexerAndParser,
+  invalidStringMessage,
+} from "./SyntaxErrorCounter.js";
 
 // A ''' multiline literal with a backslash the platform rejects is kept as one
 // InvalidMultilineStringLiteral token and reported once by the parser (#211).
@@ -29,7 +33,6 @@ const BS = "\\";
 const BAD = `'''\nab${BS}qc'''`;
 const TRUNCATED = `'''\nab${BS}u00'''`;
 const LIKE = `'''\nab${BS}_c'''`;
-const INVALID_MESSAGE = "invalid string literal ";
 const QUERY_MESSAGE = "multiline string literal is not allowed in SOQL or SOSL";
 
 function inClass(body: string): string {
@@ -215,7 +218,9 @@ test.each(apex)(
     const { context, errors, collector } = parse(source);
 
     const [line, column] = positionOf(source, source.indexOf(literal));
-    expect(errors).toEqual([{ line, column, msg: INVALID_MESSAGE + literal }]);
+    expect(errors).toEqual([
+      { line, column, msg: invalidStringMessage(literal) },
+    ]);
     expect(collector.invalid).toEqual([literal]);
 
     // Every token, including those after the literal, is in the tree.
@@ -268,7 +273,9 @@ test("Declaration after an invalid multiline literal is kept", () => {
   const source = `public class C {\n  String s = '''\nab${BS}qc''';\n  Integer after = 1;\n}`;
   const { errors, collector } = parse(source);
 
-  expect(errors).toEqual([{ line: 2, column: 13, msg: INVALID_MESSAGE + BAD }]);
+  expect(errors).toEqual([
+    { line: 2, column: 13, msg: invalidStringMessage(BAD) },
+  ]);
   expect(collector.invalid).toEqual([BAD]);
   expect(collector.fields).toBe(2);
 });
@@ -279,8 +286,8 @@ test("Two invalid multiline literals are reported separately", () => {
   const { errors, collector } = parse(source);
 
   expect(errors.map(e => e.msg)).toEqual([
-    INVALID_MESSAGE + BAD,
-    INVALID_MESSAGE + second,
+    invalidStringMessage(BAD),
+    invalidStringMessage(second),
   ]);
   expect(collector.invalid).toEqual([BAD, second]);
   expect(collector.fields).toBe(3);

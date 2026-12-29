@@ -47,7 +47,6 @@ public class InvalidMultilineStringLiteralTest {
   private static final String BAD = "'''\nab" + BS + "qc'''";
   private static final String TRUNCATED = "'''\nab" + BS + "u00'''";
   private static final String LIKE = "'''\nab" + BS + "_c'''";
-  private static final String INVALID_MESSAGE = "invalid string literal ";
   private static final String QUERY_MESSAGE =
     "multiline string literal is not allowed in SOQL or SOSL";
 
@@ -329,7 +328,9 @@ public class InvalidMultilineStringLiteralTest {
     Parsed parsed = new Parsed(source);
 
     assertEquals(
-      Collections.singletonList(at(source, literal, INVALID_MESSAGE + literal)),
+      Collections.singletonList(
+        at(source, literal, SyntaxErrorCounter.invalidStringMessage(literal))
+      ),
       parsed.errors
     );
     assertEquals(Collections.singletonList(literal), parsed.collector.invalid);
@@ -416,7 +417,9 @@ public class InvalidMultilineStringLiteralTest {
     Parsed parsed = new Parsed(source);
 
     assertEquals(
-      Collections.singletonList("2:13 " + INVALID_MESSAGE + BAD),
+      Collections.singletonList(
+        "2:13 " + SyntaxErrorCounter.invalidStringMessage(BAD)
+      ),
       parsed.errors
     );
     assertEquals(Collections.singletonList(BAD), parsed.collector.invalid);
@@ -433,8 +436,8 @@ public class InvalidMultilineStringLiteralTest {
 
     assertEquals(
       Arrays.asList(
-        at(source, BAD, INVALID_MESSAGE + BAD),
-        at(source, second, INVALID_MESSAGE + second)
+        at(source, BAD, SyntaxErrorCounter.invalidStringMessage(BAD)),
+        at(source, second, SyntaxErrorCounter.invalidStringMessage(second))
       ),
       parsed.errors
     );

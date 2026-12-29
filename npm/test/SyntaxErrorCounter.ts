@@ -30,6 +30,16 @@ export class SyntaxErrorCounter extends ApexErrorListener {
   }
 }
 
+// The message the parser gives for a string token it reports as invalid. The
+// token text in it has a raw CR, LF or tab written as an escape (#223).
+export function invalidStringMessage(literal: string): string {
+  const shown = literal
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r")
+    .replace(/\t/g, "\\t");
+  return "invalid string literal " + shown;
+}
+
 export function createLexer(input: string): [ApexLexer, SyntaxErrorCounter] {
   const lexer = ApexParserFactory.createLexer(input);
   const errorCounter = new SyntaxErrorCounter();

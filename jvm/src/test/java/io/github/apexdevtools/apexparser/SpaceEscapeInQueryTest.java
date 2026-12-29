@@ -207,7 +207,10 @@ public class SpaceEscapeInQueryTest {
     int[] position = positionOf(source, source.indexOf(literal));
     assertEquals(position[0], parsed.errors.get(0).line);
     assertEquals(position[1], parsed.errors.get(0).column);
-    assertEquals("invalid string literal " + literal, parsed.errors.get(0).msg);
+    assertEquals(
+      SyntaxErrorCounter.invalidStringMessage(literal),
+      parsed.errors.get(0).msg
+    );
 
     // Every token, including those after the literal, is in the tree.
     assertEquals(stripped(source), stripped(parsed.context.getText()));

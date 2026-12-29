@@ -437,31 +437,31 @@ public class InvalidStringLiteralTest {
         "SOQL WHERE =",
         soql("Name = " + BAD_LF),
         BAD_LF,
-        "invalid string literal " + BAD_LF
+        SyntaxErrorCounter.invalidStringMessage(BAD_LF)
       ),
       Arguments.of(
         "SOQL WHERE =, backslash before LF",
         soql("Name = " + BACKSLASH_LF),
         BACKSLASH_LF,
-        "invalid string literal " + BACKSLASH_LF
+        SyntaxErrorCounter.invalidStringMessage(BACKSLASH_LF)
       ),
       Arguments.of(
         "SOQL WHERE =, truncated unicode escape",
         soql("Name = " + TRUNCATED_LF),
         TRUNCATED_LF,
-        "invalid string literal " + TRUNCATED_LF
+        SyntaxErrorCounter.invalidStringMessage(TRUNCATED_LF)
       ),
       Arguments.of(
         "SOSL WITH DIVISION",
         sosl("DIVISION = " + BAD_LF),
         BAD_LF,
-        "invalid string literal " + BAD_LF
+        SyntaxErrorCounter.invalidStringMessage(BAD_LF)
       ),
       Arguments.of(
         "SOQL WHERE LIKE",
         soql("Name LIKE " + LIKE_BAD_LF),
         LIKE_BAD_LF,
-        "invalid string literal " + LIKE_BAD_LF
+        SyntaxErrorCounter.invalidStringMessage(LIKE_BAD_LF)
       )
     );
   }

@@ -123,7 +123,7 @@ The parse has failed if the listener received at least one error. The parser sti
 
 A single-quoted string with an invalid escape sequence, such as `'\q'` or `'\u00'`, is lexed as one `InvalidStringLiteral` token instead of failing in the lexer. The parser accepts it at every Apex, SOQL and SOSL string position, so the parse tree is kept past the bad literal, and reports one syntax error per invalid literal, at the literal's line and column, to the parser's error listeners.
 
-The string can also hold a raw CR or LF, and a backslash directly before one counts as an invalid escape. It is still one `InvalidStringLiteral`. As an Apex string the parser then reports `line breaks are not allowed in string literals` in place of `invalid string literal <text>`, since that is what Salesforce reports. As a SOQL or SOSL string value, where a line break is allowed, the report is `invalid string literal <text>` as usual.
+The string can also hold a raw CR or LF, and a backslash directly before one counts as an invalid escape. It is still one `InvalidStringLiteral`. As an Apex string the parser then reports `line breaks are not allowed in string literals` in place of `invalid string literal <text>`, since that is what Salesforce reports. As a SOQL or SOSL string value, where a line break is allowed, the report is `invalid string literal <text>` as usual. The message stays on one line, with a raw CR, LF or tab in `<text>` written as `\r`, `\n` or `\t`.
 
 At these positions `StringLiteral()` returns null for an invalid literal; the token text is available from `InvalidStringLiteral()`. Consumers that read string values from the tree (for example `LiteralContext`, `WhenLiteralContext`, SOQL `ValueContext` and SOSL `WITH` clauses) need to handle both.
 

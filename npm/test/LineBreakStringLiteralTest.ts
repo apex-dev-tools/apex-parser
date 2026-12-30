@@ -405,6 +405,11 @@ test.each([
   ["list initializer", inMethod(`l = new List<String>{'',${LF}};`)],
   ["concatenation", inMethod(`s = ''+${LF};`)],
   ["next statement", inMethod(`s = '';t = ${LF};`)],
+  // The only rule that takes two expressions in a row, so there is no other
+  // error to rely on.
+  ["merge operands", inMethod(`merge ''${LF};`)],
+  ["merge operands, access level", inMethod(`merge as user ''${LF};`)],
+  ["merge operand, longer expression", inMethod(`merge a + ''${LF} + b;`)],
 ])(
   "Line break string after an empty string is still reported: %s",
   (_name, source) => {

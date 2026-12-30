@@ -169,15 +169,30 @@ private reportLineBreakString(token: Token): void {
  * with no line break after its opening quotes. Such a literal is not one token.
  * It is read as an empty string, then its text as a string that starts at the
  * third quote, so the token directly before this one is the empty string with
- * nothing between them. No rule takes two strings in a row, so the parser has
- * already reported a syntax error by the time this is called.
+ * nothing between them. The parser has then already reported a syntax error,
+ * except in a merge statement, which is the one rule that takes two expressions
+ * in a row. There the two strings can be its operands with no other error, so
+ * this is false and the line break is reported.
  */
 private isMalformedMultilineText(token: Token): boolean {
     if (token.tokenIndex < 1) return false;
     const previous = this._input.get(token.tokenIndex - 1);
     return previous.type === ApexParser.StringLiteral
         && previous.text === "''"
-        && previous.stop + 1 === token.start;
+        && previous.stop + 1 === token.start
+        && !this.startsMergeOperand(token);
+}
+
+/**
+ * True if a token starts an operand of a merge statement. This runs while the
+ * literal is the current context, so it looks out through the contexts that
+ * start at the same token.
+ */
+private startsMergeOperand(token: Token): boolean {
+    for (let ctx: ParserRuleContext | null | undefined = this._ctx; ctx != null && ctx.start === token; ctx = ctx.parentCtx) {
+        if (ctx.parentCtx instanceof MergeStatementContext) return true;
+    }
+    return false;
 }
 
 /**

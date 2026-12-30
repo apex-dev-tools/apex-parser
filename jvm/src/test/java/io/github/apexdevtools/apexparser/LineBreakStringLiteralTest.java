@@ -563,7 +563,18 @@ public class LineBreakStringLiteralTest {
       Arguments.of("argument list, no space", "g(''," + LF + ");"),
       Arguments.of("list initializer", "l = new List<String>{''," + LF + "};"),
       Arguments.of("concatenation", "s = ''+" + LF + ";"),
-      Arguments.of("next statement", "s = '';t = " + LF + ";")
+      Arguments.of("next statement", "s = '';t = " + LF + ";"),
+      // The only rule that takes two expressions in a row, so there is no other
+      // error to rely on.
+      Arguments.of("merge operands", "merge ''" + LF + ";"),
+      Arguments.of(
+        "merge operands, access level",
+        "merge as user ''" + LF + ";"
+      ),
+      Arguments.of(
+        "merge operand, longer expression",
+        "merge a + ''" + LF + " + b;"
+      )
     );
   }
 

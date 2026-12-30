@@ -174,15 +174,30 @@ private void reportLineBreakString(Token token) {
  * with no line break after its opening quotes. Such a literal is not one token.
  * It is read as an empty string, then its text as a string that starts at the
  * third quote, so the token directly before this one is the empty string with
- * nothing between them. No rule takes two strings in a row, so the parser has
- * already reported a syntax error by the time this is called.
+ * nothing between them. The parser has then already reported a syntax error,
+ * except in a merge statement, which is the one rule that takes two expressions
+ * in a row. There the two strings can be its operands with no other error, so
+ * this is false and the line break is reported.
  */
 private boolean isMalformedMultilineText(Token token) {
     if (token.getTokenIndex() < 1) return false;
     Token previous = _input.get(token.getTokenIndex() - 1);
     return previous.getType() == StringLiteral
         && previous.getText().equals("''")
-        && previous.getStopIndex() + 1 == token.getStartIndex();
+        && previous.getStopIndex() + 1 == token.getStartIndex()
+        && !startsMergeOperand(token);
+}
+
+/**
+ * True if a token starts an operand of a merge statement. This runs while the
+ * literal is the current context, so it looks out through the contexts that
+ * start at the same token.
+ */
+private boolean startsMergeOperand(Token token) {
+    for (ParserRuleContext ctx = _ctx; ctx != null && ctx.getStart() == token; ctx = ctx.getParent()) {
+        if (ctx.getParent() instanceof MergeStatementContext) return true;
+    }
+    return false;
 }
 
 /**

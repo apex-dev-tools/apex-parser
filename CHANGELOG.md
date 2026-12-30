@@ -1,5 +1,9 @@
 # apex-parser - Changelog
 
+## Unreleased
+
+- Lex strings that hold non-ASCII text about twice as fast as 6.0.0-beta.1 in both packages. They had become up to about 4.5 times slower than in 5.3.0. The rules for the string tokens are rewritten to do less work for each non-ASCII character. Tokens, errors and parse trees do not change ([#230](https://github.com/apex-dev-tools/apex-parser/issues/230))
+
 ## 6.0.0-beta.1
 
 ### Upgrading from 5.x

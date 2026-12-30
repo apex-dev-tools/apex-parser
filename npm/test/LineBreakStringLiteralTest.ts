@@ -388,6 +388,22 @@ test.each(malformed)(
   }
 );
 
+test.each([
+  ["after an unrelated error", "x y z; ", LF, ""],
+  ["invalid escape", "", "'a\\q\nb'", ""],
+  ["closed literal", "", LF, "''"],
+])(
+  "Line break in a merge operand is still reported: %s",
+  (_name, before, text, close) => {
+    const source = inMethod(`${before}merge ''${text}${close};`);
+    const { errorCounter } = parse(source, "compilationUnit");
+
+    expect(
+      errorCounter.errors.map(e => [e.line, e.column, e.msg])
+    ).toContainEqual([...positionOf(source, source.indexOf(text)), MESSAGE]);
+  }
+);
+
 test("Malformed ''' literal in a statement gives only the syntax errors", () => {
   const source =
     "class A {\n  void f() {\n    String s = '''abc\ndef''';\n  }\n}";

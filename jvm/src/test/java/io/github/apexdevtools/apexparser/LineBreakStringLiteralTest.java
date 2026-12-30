@@ -538,6 +538,38 @@ public class LineBreakStringLiteralTest {
     );
   }
 
+  static Stream<Arguments> mergeOperands() {
+    return Stream.of(
+      Arguments.of("after an unrelated error", "x y z; ", LF, ""),
+      Arguments.of("invalid escape", "", "'a\\q\nb'", ""),
+      Arguments.of("closed literal", "", LF, "''")
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("mergeOperands")
+  void testLineBreakInMergeOperandIsStillReported(
+    String name,
+    String before,
+    String text,
+    String close
+  ) {
+    String source = inMethod(before + "merge ''" + text + close + ";");
+    Parsed parsed = new Parsed(source, false);
+    int[] position = positionOf(source, source.indexOf(text));
+
+    assertTrue(
+      parsed.errors
+        .stream()
+        .anyMatch(
+          e ->
+            e.line == position[0] &&
+            e.column == position[1] &&
+            e.msg.equals(MESSAGE)
+        )
+    );
+  }
+
   @Test
   void testMalformedMultilineLiteralInStatementGivesOnlyTheSyntaxErrors() {
     Parsed parsed = new Parsed(

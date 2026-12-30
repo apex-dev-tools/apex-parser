@@ -29,10 +29,11 @@ private reportInvalidString(token: Token): void {
  * not valid in Apex, and the platform then reports the line break and not the
  * escape, so that is done here. In a SOQL or SOSL string value the line break
  * is allowed and the escape is what the platform reports, so those positions
- * use reportInvalidString.
+ * use reportInvalidString. The text of a malformed triple-quoted literal is not
+ * reported for its line break, so there the escape is reported.
  */
 private reportInvalidApexString(token: Token): void {
-    if (/[\r\n]/.test(token.text)) this.reportLineBreakString(token);
+    if (/[\r\n]/.test(token.text) && !this.isMalformedMultilineText(token)) this.reportLineBreakString(token);
     else this.reportInvalidString(token);
 }
 
@@ -155,10 +156,28 @@ private reportMultilineStringInQuery(token: Token): void {
  * search string of a FIND, where the platform rejects the line break too. The
  * platform accepts it in the other SOQL and SOSL string values, and those
  * positions do not report it. The token stays in the tree so parsing can
- * continue past it.
+ * continue past it. The text of a malformed triple-quoted literal is left
+ * alone, since a line break is what that literal needs.
  */
 private reportLineBreakString(token: Token): void {
+    if (this.isMalformedMultilineText(token)) return;
     this.notifyErrorListeners("line breaks are not allowed in string literals", token, undefined);
+}
+
+/**
+ * True if a single-quoted string token is the text of a triple-quoted literal
+ * with no line break after its opening quotes. Such a literal is not one token.
+ * It is read as an empty string, then its text as a string that starts at the
+ * third quote, so the token directly before this one is the empty string with
+ * nothing between them. No rule takes two strings in a row, so the parser has
+ * already reported a syntax error by the time this is called.
+ */
+private isMalformedMultilineText(token: Token): boolean {
+    if (token.tokenIndex < 1) return false;
+    const previous = this._input.get(token.tokenIndex - 1);
+    return previous.type === ApexParser.StringLiteral
+        && previous.text === "''"
+        && previous.stop + 1 === token.start;
 }
 
 /**

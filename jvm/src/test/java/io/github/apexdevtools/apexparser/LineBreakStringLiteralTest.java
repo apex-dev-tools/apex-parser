@@ -16,7 +16,9 @@ package io.github.apexdevtools.apexparser;
 import static io.github.apexdevtools.apexparser.SyntaxErrorCounter.createLexer;
 import static io.github.apexdevtools.apexparser.SyntaxErrorCounter.createLexerAndParser;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import io.github.apexdevtools.apexparser.ApexParserFactory.LexerAndParser;
 import java.util.ArrayList;
@@ -34,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 // A single-quoted string that holds a raw CR or LF is lexed as a
 // LineBreakStringLiteral. The platform accepts it as a SOQL or SOSL string
@@ -439,5 +442,155 @@ public class LineBreakStringLiteralTest {
 
     assertEquals(1, pairAndCounter.getValue().getNumErrors());
     assertEquals(Arrays.asList("Stringvalue='a\nb';", "Integerafter=1;"), body);
+  }
+
+  // A ''' literal whose text starts on the opening line is no token of its own.
+  // It is read as '' then the text as a single-quoted string (#229). Salesforce
+  // reports one error at the text, that it was expecting a line break there.
+  // name, source, the text token, whether its escape is reported
+  static Stream<Arguments> malformedMultilineLiterals() {
+    return Stream.of(
+      malformed("local variable", "String s = ", LF, ";", false),
+      malformed("local variable, bare CR", "String s = ", CR, ";", false),
+      malformed("local variable, CRLF", "String s = ", CRLF, ";", false),
+      malformed("return", "return ", LF, ";", false),
+      malformed("assignment", "s = ", LF, ";", false),
+      malformed("method argument", "g(1, ", LF, ");", false),
+      Arguments.of(
+        "field initializer",
+        inClass("String s = ''" + LF + "'';"),
+        LF,
+        false
+      ),
+      malformed(
+        "switch when value",
+        "switch on s { when ",
+        LF,
+        " { } }",
+        false
+      ),
+      Arguments.of("query bind", soql("Name = :(''" + LF + "'')"), LF, false),
+      malformed("one line", "String s = ", "'ab'", ";", false),
+      malformed(
+        "spaces before the line break",
+        "String s = ",
+        "'  \nab'",
+        ";",
+        false
+      ),
+      malformed(
+        "invalid escape, one line",
+        "String s = ",
+        "'a\\qb'",
+        ";",
+        true
+      ),
+      malformed("invalid escape, LF", "String s = ", "'a\\q\nb'", ";", true),
+      malformed("LIKE escape, LF", "String s = ", "'a\\_\nb'", ";", true),
+      Arguments.of("unclosed", inMethod("String s = '''a\nb;"), "'a\nb;", false)
+    );
+  }
+
+  private static Arguments malformed(
+    String name,
+    String before,
+    String text,
+    String after,
+    boolean escapeReported
+  ) {
+    return Arguments.of(
+      name,
+      inMethod(before + "''" + text + "''" + after),
+      text,
+      escapeReported
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("malformedMultilineLiterals")
+  void testMalformedMultilineLiteralIsNotReportedForItsLineBreak(
+    String name,
+    String source,
+    String text,
+    boolean escapeReported
+  ) {
+    Parsed parsed = new Parsed(source, false);
+    int[] position = positionOf(source, source.indexOf("''" + text) + 2);
+
+    assertTrue(parsed.errors.stream().noneMatch(e -> e.msg.equals(MESSAGE)));
+    // The syntax error at the text.
+    assertTrue(
+      parsed.errors
+        .stream()
+        .anyMatch(
+          e ->
+            e.line == position[0] &&
+            e.column == position[1] &&
+            !e.msg.startsWith("invalid string literal")
+        )
+    );
+    assertEquals(
+      escapeReported ? 1 : 0,
+      parsed.errors
+        .stream()
+        .filter(e -> e.msg.startsWith("invalid string literal"))
+        .count()
+    );
+  }
+
+  @Test
+  void testMalformedMultilineLiteralInStatementGivesOnlyTheSyntaxErrors() {
+    Parsed parsed = new Parsed(
+      "class A {\n  void f() {\n    String s = '''abc\ndef''';\n  }\n}",
+      false
+    );
+
+    assertEquals(
+      Arrays.asList(
+        "3:17 missing ';' at ''abc\\ndef''",
+        "4:4 extraneous input '''' expecting ';'"
+      ),
+      parsed.errors
+        .stream()
+        .map(e -> e.line + ":" + e.column + " " + e.msg)
+        .collect(Collectors.toList())
+    );
+  }
+
+  static Stream<Arguments> afterEmptyString() {
+    return Stream.of(
+      Arguments.of("argument list", "g('', " + LF + ");"),
+      Arguments.of("argument list, no space", "g(''," + LF + ");"),
+      Arguments.of("list initializer", "l = new List<String>{''," + LF + "};"),
+      Arguments.of("concatenation", "s = ''+" + LF + ";"),
+      Arguments.of("next statement", "s = '';t = " + LF + ";")
+    );
+  }
+
+  @ParameterizedTest(name = "{0}")
+  @MethodSource("afterEmptyString")
+  void testLineBreakStringAfterEmptyStringIsStillReported(
+    String name,
+    String statement
+  ) {
+    String source = inMethod(statement);
+    Parsed parsed = new Parsed(source, false);
+
+    assertEquals(1, parsed.errors.size());
+    int[] position = positionOf(source, source.indexOf(LF));
+    assertEquals(position[0], parsed.errors.get(0).line);
+    assertEquals(position[1], parsed.errors.get(0).column);
+    assertEquals(MESSAGE, parsed.errors.get(0).msg);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = { " ", "\n", "/**/" })
+  void testEmptyStringAndSeparateStringIsStillASyntaxError(String separator) {
+    Parsed parsed = new Parsed(
+      inMethod("String s = ''" + separator + LF + ";"),
+      false
+    );
+
+    assertFalse(parsed.errors.isEmpty());
   }
 }

@@ -2,6 +2,8 @@
 
 This guide is for code that calls the parser and reads the tree. It covers how to tell that a parse has failed and how to read string literals, which can now be any one of six tokens. The examples are in TypeScript with the Java alongside, and both packages behave the same way.
 
+The rules the parser applies to a string at each position are in [Syntax Rules the Parser Checks](SyntaxRules.md).
+
 ## The short version
 
 1. A parse does not throw and always returns a tree. It has failed if an error listener received an error, so attach one to both the lexer and the parser with `createLexerAndParser`.
@@ -232,7 +234,7 @@ These are the contexts that carry the string accessors.
 
 The `DISTANCE` unit and the `WITH METADATA` and `WITH NETWORK` values are not escape checked, because Salesforce does not check them when it compiles the query. An `InvalidStringLiteral` or a `LikeEscapeStringLiteral` can sit there with no error reported. Such a query compiles and then fails when it runs, so a tool that wants to flag it needs to look at the token type at these positions.
 
-The search string of `[FIND '...' ...]` is one of the six tokens as well, and is read from `SoslLiteralContext`. It has two rules of its own. A raw line break is reported there, where the other query string values allow it, and so is any escape that is not an Apex one. That includes the space escape, so a `StringLiteral` can be the token at a reported search string. The error is at the string token. The README has the rules under [SOSL FIND search string](../README.md#sosl-find-search-string).
+The search string of `[FIND '...' ...]` is one of the six tokens as well, and is read from `SoslLiteralContext`. It has two rules of its own. A raw line break is reported there, where the other query string values allow it, and so is any escape that is not an Apex one. That includes the space escape, so a `StringLiteral` can be the token at a reported search string. The error is at the string token. The rules are under [The FIND search string](SyntaxRules.md#the-find-search-string).
 
 Earlier versions read this string from a `FindLiteral` token, whose text started at the `[`. That token no longer exists. Code that called `SoslLiteralContext.FindLiteral()` needs to read the string accessors, and it no longer has to strip the bracket and keyword from the text.
 

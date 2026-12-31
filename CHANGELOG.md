@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Move the detail on string literal, value list and form feed rules from the README to a new reference, [Syntax Rules the Parser Checks](doc/SyntaxRules.md). The README keeps the two rules a consumer needs and links to it. A link to one of the README sections that moved needs updating. No behaviour changes
 - Lex strings that hold non-ASCII text about twice as fast as 6.0.0-beta.1 in both packages. They had become up to about 4.5 times slower than in 5.3.0. The rules for the string tokens are rewritten to do less work for each non-ASCII character. Tokens, errors and parse trees do not change ([#230](https://github.com/apex-dev-tools/apex-parser/issues/230))
 - Fix a misleading `line breaks are not allowed in string literals` error for a `'''` literal whose text starts on the opening line and runs over a line break ([#229](https://github.com/apex-dev-tools/apex-parser/issues/229))
   - Such a literal is still rejected with the syntax errors it gave in 5.3.0. Salesforce rejects it because it expects a line break directly after the opening `'''`

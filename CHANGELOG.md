@@ -1,16 +1,6 @@
 # apex-parser - Changelog
 
-## Unreleased
-
-- Move the detail on string literal, value list and form feed rules from the README to a new reference, [Syntax Rules the Parser Checks](doc/SyntaxRules.md). The README keeps the two rules a consumer needs and links to it. A link to one of the README sections that moved needs updating. No behaviour changes
-- Lex strings that hold non-ASCII text about twice as fast as 6.0.0-beta.1 in both packages. They had become up to about 4.5 times slower than in 5.3.0. The rules for the string tokens are rewritten to do less work for each non-ASCII character. Tokens, errors and parse trees do not change ([#230](https://github.com/apex-dev-tools/apex-parser/issues/230))
-- Fix a misleading `line breaks are not allowed in string literals` error for a `'''` literal whose text starts on the opening line and runs over a line break ([#229](https://github.com/apex-dev-tools/apex-parser/issues/229))
-  - Such a literal is still rejected with the syntax errors it gave in 5.3.0. Salesforce rejects it because it expects a line break directly after the opening `'''`
-  - An escape in such a text is not reported either, since a backslash before the line break can be a line continuation. For a literal on one line, a bad escape is still reported with `invalid string literal <text>`
-  - The line break can still be reported for an operand of a `merge` statement, or when the text holds an apostrophe
-  - A raw line break in an ordinary Apex string is reported as before
-
-## 6.0.0-beta.1
+## 6.0.0 - 2026-12-31
 
 ### Upgrading from 5.x
 
@@ -22,6 +12,17 @@ Read [Handling Parse Errors and String Literals](doc/ConsumerGuide.md) before up
 - Some source that parsed with no error is now reported, where Salesforce rejects it. Those entries are marked **(BREAKING)** or **(SOURCE BREAKING)**
 - A bad string is reported through the parser's error listener and stays in the parse tree, so a parse has failed when a listener received an error and not when the tree is incomplete
 - The text and position of some syntax errors have changed. Code that matches message text should check the `invalid string literal`, `line breaks are not allowed in string literals` and `token recognition error` entries
+
+### Changes since 6.0.0-beta.1
+
+- Move the detail on string literal, value list and form feed rules from the README to a new reference, [Syntax Rules the Parser Checks](doc/SyntaxRules.md). The README keeps the two rules a consumer needs and links to it. A link to one of the README sections that moved needs updating. No behaviour changes
+- Lex strings that hold non-ASCII text about twice as fast as 6.0.0-beta.1 in both packages. They had become up to about 4.5 times slower than in 5.3.0. The rules for the string tokens are rewritten to do less work for each non-ASCII character. Tokens, errors and parse trees do not change ([#230](https://github.com/apex-dev-tools/apex-parser/issues/230))
+  - Compared with 5.3.0, a single-quoted string of non-ASCII text still takes about twice as long to lex, and a `'''` literal about one and a half times as long. Strings of ASCII text are not affected
+- Fix a misleading `line breaks are not allowed in string literals` error for a `'''` literal whose text starts on the opening line and runs over a line break ([#229](https://github.com/apex-dev-tools/apex-parser/issues/229))
+  - Such a literal is still rejected with the syntax errors it gave in 5.3.0. Salesforce rejects it because it expects a line break directly after the opening `'''`
+  - An escape in such a text is not reported either, since a backslash before the line break can be a line continuation. For a literal on one line, a bad escape is still reported with `invalid string literal <text>`
+  - The line break can still be reported for an operand of a `merge` statement, or when the text holds an apostrophe
+  - A raw line break in an ordinary Apex string is reported as before
 
 ### Changes
 

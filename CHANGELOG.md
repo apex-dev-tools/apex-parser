@@ -6,6 +6,7 @@
 - Fix a misleading `line breaks are not allowed in string literals` error for a `'''` literal whose text starts on the opening line and runs over a line break ([#229](https://github.com/apex-dev-tools/apex-parser/issues/229))
   - Such a literal is still rejected with the syntax errors it gave in 5.3.0. Salesforce rejects it because it expects a line break directly after the opening `'''`
   - An escape in such a text is not reported either, since a backslash before the line break can be a line continuation. For a literal on one line, a bad escape is still reported with `invalid string literal <text>`
+  - The line break can still be reported for an operand of a `merge` statement, or when the text holds an apostrophe
   - A raw line break in an ordinary Apex string is reported as before
 
 ## 6.0.0-beta.1

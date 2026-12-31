@@ -324,6 +324,12 @@ BooleanLiteral
 
 // §3.10.5 String Literals
 
+// ANTLR caches lexer steps only for characters up to 127, so for every other
+// character in a string it works out again what each rule that still matches
+// can do next. The loops below are written to keep that work small: they do not
+// go through a fragment for an ordinary character, and enter one for an escape
+// only after its backslash.
+
 // Multi-line strings (Salesforce Summer '26).
 // Body must start on a new line after the opening '''. The first newline is
 // part of the token but conventionally stripped at runtime by the platform.
@@ -333,7 +339,7 @@ BooleanLiteral
 // Backslashes must form a regular escape or a multiline-only line continuation.
 // Tokens retain all source characters; runtime string decoding is not performed.
 MultilineStringLiteral
-    :   '\'\'\'' ('\r\n' | '\n') ( MultilineStringEscapeSequence | '\'' | ~['\\] )*? '\'\'\''
+    :   '\'\'\'' ('\r\n' | '\n') ( '\\' MultilineEscapeCharacter | '\'' | ~['\\] )*? '\'\'\''
     ;
 
 // Salesforce strips trailing spaces/tabs before processing line continuations.
@@ -342,9 +348,9 @@ MultilineStringLiteral
 // ANTLR continues to advance line numbers on LF only, with no normalization.
 // Keep CRLF explicit to document the composite line ending.
 fragment
-MultilineStringEscapeSequence
-    :   EscapeSequence
-    |   '\\' [ \t]* ('\r\n' | [\r\n\f\u000B\u0085\u2028\u2029])
+MultilineEscapeCharacter
+    :   EscapeCharacter
+    |   [ \t]* ('\r\n' | [\r\n\f\u000B\u0085\u2028\u2029])
     ;
 
 // Any other triple-quoted literal, which is one that holds a backslash that
@@ -361,7 +367,7 @@ InvalidMultilineStringLiteral
     ;
 
 StringLiteral
-    :   '\'' StringCharacters? '\''
+    :   '\'' ( ~['\\\r\n] | '\\' EscapeCharacter )* '\''
     ;
 
 // A single-quoted string that would be a StringLiteral except that it holds a
@@ -370,7 +376,7 @@ StringLiteral
 // appears, so the token is named for its content and the parser decides by
 // position. Declared after StringLiteral, which cannot match such a string.
 LineBreakStringLiteral
-    :   '\'' ( StringCharacter | [\r\n] )* '\''
+    :   '\'' ( ~['\\] | '\\' EscapeCharacter )* '\''
     ;
 
 // A single-quoted string that would be a StringLiteral except that it also uses
@@ -382,7 +388,7 @@ LineBreakStringLiteral
 // InvalidStringLiteral: these can match the same span, and the first declared
 // wins.
 LikeEscapeStringLiteral
-    :   '\'' ( StringCharacter | LikeEscapeSequence | [\r\n] )* '\''
+    :   '\'' ( ~['\\] | '\\' ( EscapeCharacter | [_%] ) )* '\''
     ;
 
 // Any other single-quoted string, which is one that holds an escape none of the
@@ -397,29 +403,13 @@ InvalidStringLiteral
     :   '\'' ( '\\' . | ~['\\] )* '\''
     ;
 
-fragment
-StringCharacters
-    :   StringCharacter+
-    ;
-
-fragment
-StringCharacter
-    :   ~['\\\r\n]
-    |   EscapeSequence
-    ;
-
 // §3.10.6 Escape Sequences for Character and String Literals
 
+// The part of an escape after its backslash.
 fragment
-EscapeSequence
-    :   '\\' [btnfrs"'\\]
-    |   '\\u' HexCharacter HexCharacter HexCharacter HexCharacter
-    ;
-
-// SOQL LIKE wildcard escapes. Not part of EscapeSequence: see LikeEscapeStringLiteral.
-fragment
-LikeEscapeSequence
-    :   '\\' [_%]
+EscapeCharacter
+    :   [btnfrs"'\\]
+    |   'u' HexCharacter HexCharacter HexCharacter HexCharacter
     ;
 
 // §3.10.7 The Null Literal

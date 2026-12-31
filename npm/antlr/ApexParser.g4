@@ -29,11 +29,10 @@ private reportInvalidString(token: Token): void {
  * not valid in Apex, and the platform then reports the line break and not the
  * escape, so that is done here. In a SOQL or SOSL string value the line break
  * is allowed and the escape is what the platform reports, so those positions
- * use reportInvalidString. The text of a malformed triple-quoted literal is not
- * reported for its line break, so there the escape is reported.
+ * use reportInvalidString.
  */
 private reportInvalidApexString(token: Token): void {
-    if (/[\r\n]/.test(token.text) && !this.isMalformedMultilineText(token)) this.reportLineBreakString(token);
+    if (/[\r\n]/.test(token.text)) this.reportLineBreakString(token);
     else this.reportInvalidString(token);
 }
 
@@ -157,7 +156,9 @@ private reportMultilineStringInQuery(token: Token): void {
  * platform accepts it in the other SOQL and SOSL string values, and those
  * positions do not report it. The token stays in the tree so parsing can
  * continue past it. The text of a malformed triple-quoted literal is left
- * alone, since a line break is what that literal needs.
+ * alone, since a line break is what that literal needs. An escape in it is not
+ * reported either, as a backslash before the line break can be a continuation
+ * that is valid once the opening is fixed.
  */
 private reportLineBreakString(token: Token): void {
     if (this.isMalformedMultilineText(token)) return;

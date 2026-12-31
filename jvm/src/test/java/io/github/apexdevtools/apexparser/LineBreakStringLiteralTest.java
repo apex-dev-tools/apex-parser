@@ -485,8 +485,25 @@ public class LineBreakStringLiteralTest {
         ";",
         true
       ),
-      malformed("invalid escape, LF", "String s = ", "'a\\q\nb'", ";", true),
-      malformed("LIKE escape, LF", "String s = ", "'a\\_\nb'", ";", true),
+      malformed("invalid escape, LF", "String s = ", "'a\\q\nb'", ";", false),
+      malformed("LIKE escape, LF", "String s = ", "'a\\_\nb'", ";", false),
+      // Valid in a ''' literal once its opening is fixed.
+      malformed("continuation", "String s = ", "'a\\\nb'", ";", false),
+      malformed("continuation, CRLF", "String s = ", "'a\\\r\nb'", ";", false),
+      malformed(
+        "continuation, spaces and tab",
+        "String s = ",
+        "'a\\ \t\nb'",
+        ";",
+        false
+      ),
+      malformed(
+        "continuation at the end",
+        "String s = ",
+        "'a\\\n'",
+        ";",
+        false
+      ),
       Arguments.of("unclosed", inMethod("String s = '''a\nb;"), "'a\nb;", false)
     );
   }

@@ -359,9 +359,34 @@ const malformed: Malformed[] = [
     "invalid escape, LF",
     inMethod("String s = '''a\\q\nb''';"),
     "'a\\q\nb'",
-    true,
+    false,
   ],
-  ["LIKE escape, LF", inMethod("String s = '''a\\_\nb''';"), "'a\\_\nb'", true],
+  [
+    "LIKE escape, LF",
+    inMethod("String s = '''a\\_\nb''';"),
+    "'a\\_\nb'",
+    false,
+  ],
+  // Valid in a ''' literal once its opening is fixed.
+  ["continuation", inMethod("String s = '''a\\\nb''';"), "'a\\\nb'", false],
+  [
+    "continuation, CRLF",
+    inMethod("String s = '''a\\\r\nb''';"),
+    "'a\\\r\nb'",
+    false,
+  ],
+  [
+    "continuation, spaces and tab",
+    inMethod("String s = '''a\\ \t\nb''';"),
+    "'a\\ \t\nb'",
+    false,
+  ],
+  [
+    "continuation at the end",
+    inMethod("String s = '''a\\\n''';"),
+    "'a\\\n'",
+    false,
+  ],
   ["unclosed", inMethod("String s = '''a\nb;"), "'a\nb;", false],
 ];
 

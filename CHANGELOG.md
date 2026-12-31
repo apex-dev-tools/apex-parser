@@ -5,7 +5,7 @@
 - Lex strings that hold non-ASCII text about twice as fast as 6.0.0-beta.1 in both packages. They had become up to about 4.5 times slower than in 5.3.0. The rules for the string tokens are rewritten to do less work for each non-ASCII character. Tokens, errors and parse trees do not change ([#230](https://github.com/apex-dev-tools/apex-parser/issues/230))
 - Fix a misleading `line breaks are not allowed in string literals` error for a `'''` literal whose text starts on the opening line and runs over a line break ([#229](https://github.com/apex-dev-tools/apex-parser/issues/229))
   - Such a literal is still rejected with the syntax errors it gave in 5.3.0. Salesforce rejects it because it expects a line break directly after the opening `'''`
-  - If the text also holds an invalid escape, `invalid string literal <text>` is reported in place of the line break error, as it already was for such a literal on one line
+  - An escape in such a text is not reported either, since a backslash before the line break can be a line continuation. For a literal on one line, a bad escape is still reported with `invalid string literal <text>`
   - A raw line break in an ordinary Apex string is reported as before
 
 ## 6.0.0-beta.1

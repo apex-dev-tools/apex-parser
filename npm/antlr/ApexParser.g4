@@ -155,10 +155,45 @@ private reportMultilineStringInQuery(token: Token): void {
  * search string of a FIND, where the platform rejects the line break too. The
  * platform accepts it in the other SOQL and SOSL string values, and those
  * positions do not report it. The token stays in the tree so parsing can
- * continue past it.
+ * continue past it. The text of a malformed triple-quoted literal is left
+ * alone, since a line break is what that literal needs. An escape in it is not
+ * reported either, as a backslash before the line break can be a continuation
+ * that is valid once the opening is fixed.
  */
 private reportLineBreakString(token: Token): void {
+    if (this.isMalformedMultilineText(token)) return;
     this.notifyErrorListeners("line breaks are not allowed in string literals", token, undefined);
+}
+
+/**
+ * True if a single-quoted string token is the text of a triple-quoted literal
+ * with no line break after its opening quotes. Such a literal is not one token.
+ * It is read as an empty string, then its text as a string that starts at the
+ * third quote, so the token directly before this one is the empty string with
+ * nothing between them. The parser has then already reported a syntax error,
+ * except in a merge statement, which is the one rule that takes two expressions
+ * in a row. There the two strings can be its operands with no other error, so
+ * this is false and the line break is reported.
+ */
+private isMalformedMultilineText(token: Token): boolean {
+    if (token.tokenIndex < 1) return false;
+    const previous = this._input.get(token.tokenIndex - 1);
+    return previous.type === ApexParser.StringLiteral
+        && previous.text === "''"
+        && previous.stop + 1 === token.start
+        && !this.startsMergeOperand(token);
+}
+
+/**
+ * True if a token starts an operand of a merge statement. This runs while the
+ * literal is the current context, so it looks out through the contexts that
+ * start at the same token.
+ */
+private startsMergeOperand(token: Token): boolean {
+    for (let ctx: ParserRuleContext | null | undefined = this._ctx; ctx != null && ctx.start === token; ctx = ctx.parentCtx) {
+        if (ctx.parentCtx instanceof MergeStatementContext) return true;
+    }
+    return false;
 }
 
 /**

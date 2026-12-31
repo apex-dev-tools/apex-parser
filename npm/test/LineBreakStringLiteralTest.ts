@@ -320,3 +320,158 @@ test("Declaration after a line break string is kept", () => {
     "Integerafter=1;",
   ]);
 });
+
+// A ''' literal whose text starts on the opening line is no token of its own.
+// It is read as '' then the text as a single-quoted string (#229). Salesforce
+// reports one error at the text, that it was expecting a line break there.
+// [name, source, the text token, whether its escape is reported]
+type Malformed = [string, string, string, boolean];
+
+const malformed: Malformed[] = [
+  ["local variable", inMethod(`String s = ''${LF}'';`), LF, false],
+  ["local variable, bare CR", inMethod(`String s = ''${CR}'';`), CR, false],
+  ["local variable, CRLF", inMethod(`String s = ''${CRLF}'';`), CRLF, false],
+  ["return", inMethod(`return ''${LF}'';`), LF, false],
+  ["assignment", inMethod(`s = ''${LF}'';`), LF, false],
+  ["method argument", inMethod(`g(1, ''${LF}'');`), LF, false],
+  ["field initializer", inClass(`String s = ''${LF}'';`), LF, false],
+  [
+    "switch when value",
+    inMethod(`switch on s { when ''${LF}'' { } }`),
+    LF,
+    false,
+  ],
+  ["query bind", soql(`Name = :(''${LF}'')`), LF, false],
+  ["one line", inMethod("String s = '''ab''';"), "'ab'", false],
+  [
+    "spaces before the line break",
+    inMethod("String s = '''  \nab''';"),
+    "'  \nab'",
+    false,
+  ],
+  [
+    "invalid escape, one line",
+    inMethod("String s = '''a\\qb''';"),
+    "'a\\qb'",
+    true,
+  ],
+  [
+    "invalid escape, LF",
+    inMethod("String s = '''a\\q\nb''';"),
+    "'a\\q\nb'",
+    false,
+  ],
+  [
+    "LIKE escape, LF",
+    inMethod("String s = '''a\\_\nb''';"),
+    "'a\\_\nb'",
+    false,
+  ],
+  // Valid in a ''' literal once its opening is fixed.
+  ["continuation", inMethod("String s = '''a\\\nb''';"), "'a\\\nb'", false],
+  [
+    "continuation, CRLF",
+    inMethod("String s = '''a\\\r\nb''';"),
+    "'a\\\r\nb'",
+    false,
+  ],
+  [
+    "continuation, spaces and tab",
+    inMethod("String s = '''a\\ \t\nb''';"),
+    "'a\\ \t\nb'",
+    false,
+  ],
+  [
+    "continuation at the end",
+    inMethod("String s = '''a\\\n''';"),
+    "'a\\\n'",
+    false,
+  ],
+  ["unclosed", inMethod("String s = '''a\nb;"), "'a\nb;", false],
+];
+
+test.each(malformed)(
+  "Malformed ''' literal is not reported for its line break: %s",
+  (_name, source, text, escapeReported) => {
+    const { errorCounter } = parse(source, "compilationUnit");
+    const [line, column] = positionOf(source, source.indexOf(`''${text}`) + 2);
+    const messages = errorCounter.errors.map(e => e.msg);
+
+    expect(messages).not.toContain(MESSAGE);
+    // The syntax error at the text.
+    expect(
+      errorCounter.errors.filter(
+        e =>
+          e.line === line &&
+          e.column === column &&
+          !e.msg.startsWith("invalid string literal")
+      ).length
+    ).toBeGreaterThan(0);
+    expect(
+      messages.filter(m => m.startsWith("invalid string literal"))
+    ).toHaveLength(escapeReported ? 1 : 0);
+  }
+);
+
+test.each([
+  ["after an unrelated error", "x y z; ", LF, ""],
+  ["invalid escape", "", "'a\\q\nb'", ""],
+  ["closed literal", "", LF, "''"],
+])(
+  "Line break in a merge operand is still reported: %s",
+  (_name, before, text, close) => {
+    const source = inMethod(`${before}merge ''${text}${close};`);
+    const { errorCounter } = parse(source, "compilationUnit");
+
+    expect(
+      errorCounter.errors.map(e => [e.line, e.column, e.msg])
+    ).toContainEqual([...positionOf(source, source.indexOf(text)), MESSAGE]);
+  }
+);
+
+test("Malformed ''' literal in a statement gives only the syntax errors", () => {
+  const source =
+    "class A {\n  void f() {\n    String s = '''abc\ndef''';\n  }\n}";
+  const { errorCounter } = parse(source, "compilationUnit");
+
+  expect(errorCounter.errors.map(e => [e.line, e.column, e.msg])).toEqual([
+    [3, 17, "missing ';' at ''abc\\ndef''"],
+    [4, 4, "extraneous input '''' expecting ';'"],
+  ]);
+});
+
+test.each([
+  ["argument list", inMethod(`g('', ${LF});`)],
+  ["argument list, no space", inMethod(`g('',${LF});`)],
+  ["list initializer", inMethod(`l = new List<String>{'',${LF}};`)],
+  ["concatenation", inMethod(`s = ''+${LF};`)],
+  ["next statement", inMethod(`s = '';t = ${LF};`)],
+  // The only rule that takes two expressions in a row, so there is no other
+  // error to rely on.
+  ["merge operands", inMethod(`merge ''${LF};`)],
+  ["merge operands, access level", inMethod(`merge as user ''${LF};`)],
+  ["merge operand, longer expression", inMethod(`merge a + ''${LF} + b;`)],
+])(
+  "Line break string after an empty string is still reported: %s",
+  (_name, source) => {
+    const { errorCounter } = parse(source, "compilationUnit");
+
+    expect(errorCounter.errors.map(e => [e.line, e.column, e.msg])).toEqual([
+      [...positionOf(source, source.indexOf(LF)), MESSAGE],
+    ]);
+  }
+);
+
+test.each([
+  ["space", " "],
+  ["line break", "\n"],
+  ["comment", "/**/"],
+])(
+  "Empty string and a separate string is still a syntax error: %s between",
+  (_name, separator) => {
+    const source = inMethod(`String s = ''${separator}${LF};`);
+    const { errorCounter } = parse(source, "compilationUnit");
+
+    expect(errorCounter.getNumErrors()).toBeGreaterThan(0);
+  }
+);

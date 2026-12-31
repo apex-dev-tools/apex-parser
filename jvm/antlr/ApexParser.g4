@@ -159,10 +159,45 @@ private void reportMultilineStringInQuery(Token token) {
  * search string of a FIND, where the platform rejects the line break too. The
  * platform accepts it in the other SOQL and SOSL string values, and those
  * positions do not report it. The token stays in the tree so parsing can
- * continue past it.
+ * continue past it. The text of a malformed triple-quoted literal is left
+ * alone, since a line break is what that literal needs. An escape in it is not
+ * reported either, as a backslash before the line break can be a continuation
+ * that is valid once the opening is fixed.
  */
 private void reportLineBreakString(Token token) {
+    if (isMalformedMultilineText(token)) return;
     notifyErrorListeners(token, "line breaks are not allowed in string literals", null);
+}
+
+/**
+ * True if a single-quoted string token is the text of a triple-quoted literal
+ * with no line break after its opening quotes. Such a literal is not one token.
+ * It is read as an empty string, then its text as a string that starts at the
+ * third quote, so the token directly before this one is the empty string with
+ * nothing between them. The parser has then already reported a syntax error,
+ * except in a merge statement, which is the one rule that takes two expressions
+ * in a row. There the two strings can be its operands with no other error, so
+ * this is false and the line break is reported.
+ */
+private boolean isMalformedMultilineText(Token token) {
+    if (token.getTokenIndex() < 1) return false;
+    Token previous = _input.get(token.getTokenIndex() - 1);
+    return previous.getType() == StringLiteral
+        && previous.getText().equals("''")
+        && previous.getStopIndex() + 1 == token.getStartIndex()
+        && !startsMergeOperand(token);
+}
+
+/**
+ * True if a token starts an operand of a merge statement. This runs while the
+ * literal is the current context, so it looks out through the contexts that
+ * start at the same token.
+ */
+private boolean startsMergeOperand(Token token) {
+    for (ParserRuleContext ctx = _ctx; ctx != null && ctx.getStart() == token; ctx = ctx.getParent()) {
+        if (ctx.getParent() instanceof MergeStatementContext) return true;
+    }
+    return false;
 }
 
 /**

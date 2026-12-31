@@ -118,6 +118,8 @@ A single-quoted string that fits more than one row takes the lowest of the singl
 
 A `'''` literal is one of the two multiline tokens whatever else it holds. A backslash in it has to start an Apex escape or a line continuation, and when one does not the literal is an `InvalidMultilineStringLiteral`. In Apex that is reported with `invalid string literal <text>`. As a query value it is reported with the same message as a `MultilineStringLiteral`, since a `'''` literal is not allowed there at all.
 
+The text of a `'''` literal has to start on a new line. One that starts on the same line as the opening `'''` forms neither multiline token. It is read as separate single-quoted strings, the first of them empty, and gives one or more generic syntax errors. A line break in the text is not reported on top of those, and neither is a bad escape when the text holds a line break. There are two exceptions, where `line breaks are not allowed in string literals` can still be reported as well. One is an operand of a `merge` statement. The other is a text that holds an apostrophe, such as `'''say 'hi'⏎ok'''` where `⏎` is a line break, because the apostrophe splits it into different strings.
+
 "Reported" means the parser sends one error to the listener and keeps the token in the tree. That is what makes rule 3 work. If nothing was reported, every string token in the tree is in a "Valid" cell. The one exception is the three unchecked positions described under [Where strings appear](#where-strings-appear).
 
 ### Finding the token

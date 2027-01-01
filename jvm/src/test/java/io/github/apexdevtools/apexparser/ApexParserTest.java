@@ -162,6 +162,31 @@ public class ApexParserTest {
     assertEquals(0, parserAndCounter.getValue().getNumErrors());
   }
 
+  @ParameterizedTest
+  @ValueSource(
+    strings = {
+      "Integer[][] a = new Integer[][]{};",
+      "Integer[][] a = new Integer[][]{ new Integer[]{1} };",
+      "Integer[][][] a = new Integer[][][]{};",
+    }
+  )
+  void testNestedArrayInitializer(String declaration) {
+    String source =
+      "public class A { " + declaration + " void m() { " + declaration + " } }";
+    Map.Entry<ApexParser, SyntaxErrorCounter> pair = createParser(source);
+    pair.getKey().compilationUnit();
+    assertEquals(0, pair.getValue().getNumErrors());
+  }
+
+  @Test
+  void testEmptyDimensionAfterSizedArray() {
+    Map.Entry<ApexParser, SyntaxErrorCounter> pair = createParser(
+      "public class A { Integer[][] a = new Integer[2][]; }"
+    );
+    pair.getKey().compilationUnit();
+    assertTrue(pair.getValue().getNumErrors() > 0);
+  }
+
   @Test
   void testCaseInsensitivity() {
     Map.Entry<ApexParser, SyntaxErrorCounter> parserAndCounter = createParser(

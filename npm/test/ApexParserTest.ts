@@ -40,6 +40,26 @@ test("Boolean Literal", () => {
   expect(context.BooleanLiteral().getText()).toBe("true");
 });
 
+test.each([
+  "Integer[][] a = new Integer[][]{};",
+  "Integer[][] a = new Integer[][]{ new Integer[]{1} };",
+  "Integer[][][] a = new Integer[][][]{};",
+])("Nested array initializer: %s", declaration => {
+  const [parser, errorCounter] = createParser(
+    `public class A { ${declaration} void m() { ${declaration} } }`
+  );
+  parser.compilationUnit();
+  expect(errorCounter.getNumErrors()).toEqual(0);
+});
+
+test("Empty dimension after a sized array", () => {
+  const [parser, errorCounter] = createParser(
+    "public class A { Integer[][] a = new Integer[2][]; }"
+  );
+  parser.compilationUnit();
+  expect(errorCounter.getNumErrors()).toBeGreaterThan(0);
+});
+
 test("Expression", () => {
   const [parser, errorCounter] = createParser("a * 5");
   const context = parser.expression();
